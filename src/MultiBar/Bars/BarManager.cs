@@ -29,6 +29,8 @@ public sealed class BarManager : IDisposable
     private ShellEventsWindow? _events;
     private TrayHostController? _trayHost;
     private LaunchTracker? _launchTracker;
+    private readonly MultiBar.Core.Tray.TrayPromotionSettings _trayPromotion = new();
+    private readonly DispatcherTimer _trayPromotionTimer = new() { Interval = TimeSpan.FromSeconds(10) };
     private readonly ManagedShell.Common.Helpers.AppVisibilityHelper _appVisibility = new(true);
     private List<ScreenState> _screenState = new();
 
@@ -62,6 +64,12 @@ public sealed class BarManager : IDisposable
 
     public void SaveSettings() => _settingsStore.Save(_settings);
 
+    /// <summary>Windows' per-icon "show in taskbar" choices, shared by all bars.</summary>
+    public MultiBar.Core.Tray.TrayPromotionSettings TrayPromotion => _trayPromotion;
+
+    /// <summary>Raised when those choices may have changed.</summary>
+    public event EventHandler? TrayPromotionChanged;
+
     /// <summary>Whether the Windows Start menu is open right now.</summary>
     public bool IsStartMenuOpen => _appVisibility.IsLauncherVisible();
 
@@ -80,6 +88,22 @@ public sealed class BarManager : IDisposable
         }
 
         _launchTracker = new LaunchTracker(_shellManager.Tasks);
+
+        // Windows' show/hide choices for tray icons: re-read when icons appear, and now and then for changes in Settings
+        _trayPromotion.Reload();
+        _trayPromotionTimer.Tick += (_, _) => RefreshTrayPromotion();
+        _trayPromotionTimer.Start();
+        if (_shellManager.NotificationArea != null)
+        {
+            _shellManager.NotificationArea.TrayIcons.CollectionChanged += (_, e) =>
+            {
+                if (e.NewItems != null)
+                {
+                    // After the collection change completes, so views aren't refreshed mid-notification
+                    Dispatcher.CurrentDispatcher.BeginInvoke(RefreshTrayPromotion);
+                }
+            };
+        }
 
         // IAppVisibility may call back on another thread
         Dispatcher uiDispatcher = Dispatcher.CurrentDispatcher;
@@ -152,6 +176,12 @@ public sealed class BarManager : IDisposable
         _bars.Clear();
     }
 
+    private void RefreshTrayPromotion()
+    {
+        _trayPromotion.Reload();
+        TrayPromotionChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     private void OnExplorerRestarted()
     {
         ShellLogger.Info("BarManager: Explorer restarted (TaskbarCreated)");
@@ -200,6 +230,7 @@ public sealed class BarManager : IDisposable
 
     public void Dispose()
     {
+        _trayPromotionTimer.Stop();
         _displayChangeDebounce.Stop();
         CloseBars();
         _events?.Dispose();

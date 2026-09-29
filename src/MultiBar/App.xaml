@@ -14,6 +14,8 @@
         <SolidColorBrush x:Key="TaskbarButtonPressed" Color="#0FFFFFFF" />
         <SolidColorBrush x:Key="TaskbarBorder" Color="#33FFFFFF" />
         <SolidColorBrush x:Key="AccentBrush" Color="#FF4CC2FF" />
+        <SolidColorBrush x:Key="FlyoutBackground" Color="#FF2C2C2C" />
+        <SolidColorBrush x:Key="FlyoutBorder" Color="#33FFFFFF" />
 
         <FontFamily x:Key="TaskbarFont">Segoe UI Variable Text, Segoe UI</FontFamily>
         <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>

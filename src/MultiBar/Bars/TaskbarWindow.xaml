@@ -65,6 +65,7 @@
 
             <!-- Right group: notification area, system icons and clock -->
             <StackPanel x:Name="RightGroup" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Stretch">
+                <controls:TrayArea x:Name="Tray" Margin="0,0,4,0" />
                 <Button x:Name="ClockButton" Style="{StaticResource TaskbarButtonStyle}" Padding="8,0" Margin="2,4,12,4">
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="TimeText" HorizontalAlignment="Right" />

@@ -51,6 +51,14 @@ public partial class TaskbarWindow : AppBarWindow
 
         _barManager.StartMenuVisibilityChanged += BarManager_StartMenuVisibilityChanged;
 
+        if (shellManager.NotificationArea != null)
+        {
+            // Apps place tray menus against the Shell_TrayWnd they find (ours), so move it here before a click
+            Tray.Attach(shellManager.NotificationArea, barManager.TrayPromotion,
+                () => _barManager.TrayHost?.HostOn(Handle, TimeSpan.FromSeconds(3)));
+            _barManager.TrayPromotionChanged += BarManager_TrayPromotionChanged;
+        }
+
         _clockTimer.Tick += (_, _) => UpdateClock();
         UpdateClock();
     }
@@ -89,6 +97,11 @@ public partial class TaskbarWindow : AppBarWindow
         _barManager.TrayHost?.HostOn(Handle, TimeSpan.FromSeconds(1.5));
         _openedStart = true;
         StartMenuLauncher.ShowStartMenu(Screen.HMonitor);
+    }
+
+    private void BarManager_TrayPromotionChanged(object? sender, EventArgs e)
+    {
+        Tray.RefreshPromotion();
     }
 
     private void BarManager_StartMenuVisibilityChanged(object? sender, bool visible)
@@ -136,6 +149,8 @@ public partial class TaskbarWindow : AppBarWindow
 
     protected override void CustomClosing()
     {
+        _barManager.TrayPromotionChanged -= BarManager_TrayPromotionChanged;
+        Tray.Detach();
         _barManager.StartMenuVisibilityChanged -= BarManager_StartMenuVisibilityChanged;
         _clockTimer.Stop();
         _taskList.Dispose();

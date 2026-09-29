@@ -36,6 +36,8 @@ public sealed class ThemeService
             SetBrush("TaskbarButtonHover", Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF));
             SetBrush("TaskbarButtonPressed", Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
             SetBrush("TaskbarBorder", Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
+            SetBrush("FlyoutBackground", Color.FromRgb(0xF9, 0xF9, 0xF9));
+            SetBrush("FlyoutBorder", Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
         }
         else
         {
@@ -44,6 +46,8 @@ public sealed class ThemeService
             SetBrush("TaskbarButtonHover", Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
             SetBrush("TaskbarButtonPressed", Color.FromArgb(0x0F, 0xFF, 0xFF, 0xFF));
             SetBrush("TaskbarBorder", Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
+            SetBrush("FlyoutBackground", Color.FromRgb(0x2C, 0x2C, 0x2C));
+            SetBrush("FlyoutBorder", Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
         }
 
         SetBrush("AccentBrush", accent);
