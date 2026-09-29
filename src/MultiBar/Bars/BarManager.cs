@@ -49,6 +49,9 @@ public sealed class BarManager : IDisposable
         };
     }
 
+    /// <summary>Raised after bars were recreated because monitors or Explorer changed.</summary>
+    public event EventHandler? BarsReopened;
+
     public IReadOnlyList<TaskbarWindow> Bars => _bars;
 
     /// <summary>Positions the hidden Shell_TrayWnd; null when the tray service is unavailable.</summary>
@@ -84,6 +87,7 @@ public sealed class BarManager : IDisposable
     {
         CloseBars();
         OpenBars();
+        BarsReopened?.Invoke(this, EventArgs.Empty);
     }
 
     private void OpenBars()

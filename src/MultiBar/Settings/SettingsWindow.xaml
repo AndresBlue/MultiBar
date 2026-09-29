@@ -1,0 +1,35 @@
+<Window x:Class="MultiBar.Settings.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Configuración de MultiBar"
+        Width="560" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize">
+    <StackPanel Margin="24">
+        <TextBlock Text="Barras de tareas" FontSize="20" FontWeight="SemiBold" Margin="0,0,0,12" />
+
+        <TextBlock Text="Mostrar una barra en:" Margin="0,0,0,6" />
+        <ItemsControl x:Name="MonitorList" Margin="0,0,0,16">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <CheckBox Content="{Binding Label}" IsChecked="{Binding Enabled}" Margin="0,2" />
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <CheckBox x:Name="PrimaryOnlyCheckBox" Margin="0,0,0,4"
+                  Content="La barra de Windows del monitor principal muestra solo las ventanas de ese monitor" />
+        <CheckBox x:Name="AutoStartCheckBox" Margin="0,0,0,16" Content="Iniciar MultiBar con Windows" />
+
+        <TextBlock Text="Barras nativas de Windows" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,6" />
+        <TextBlock TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,8"
+                   Text="Vuelve a activar las barras de tareas de Windows en los monitores secundarios y cierra MultiBar. El Explorador de Windows se reiniciará." />
+        <Button x:Name="RestoreButton" Content="Restaurar barras nativas y salir" HorizontalAlignment="Left" Click="RestoreButton_Click" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+            <Button Content="Salir de MultiBar" Margin="0,0,8,0" Click="ExitButton_Click" />
+            <Button Content="Guardar" IsDefault="True" Margin="0,0,8,0" Click="SaveButton_Click" />
+            <Button Content="Cancelar" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>

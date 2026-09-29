@@ -5,6 +5,7 @@ using System.Windows.Threading;
 using ManagedShell;
 using ManagedShell.AppBar;
 using MultiBar.Core.Services;
+using MultiBar.Tasks;
 
 namespace MultiBar.Bars;
 
@@ -19,6 +20,7 @@ public partial class TaskbarWindow : AppBarWindow
     private readonly ShellManager _shellManager;
     private readonly BarManager _barManager;
     private readonly DispatcherTimer _clockTimer = new();
+    private readonly TaskListViewModel _taskList;
 
     public TaskbarWindow(ShellManager shellManager, AppBarScreen screen, string monitorKey, BarManager barManager)
         : base(shellManager.AppBarManager, shellManager.ExplorerHelper, shellManager.FullScreenHelper,
@@ -38,6 +40,9 @@ public partial class TaskbarWindow : AppBarWindow
         Top = (screen.Bounds.Bottom - BarHeight * systemScale) / systemScale;
         Width = screen.Bounds.Width / systemScale;
         Height = BarHeight;
+
+        _taskList = new TaskListViewModel(shellManager.Tasks, screen.HMonitor);
+        TaskListControl.DataContext = _taskList;
 
         _clockTimer.Tick += (_, _) => UpdateClock();
         UpdateClock();
@@ -64,9 +69,14 @@ public partial class TaskbarWindow : AppBarWindow
         StartMenuLauncher.ShowStartMenu(Screen.HMonitor);
     }
 
-    private void TaskbarSettingsMenuItem_Click(object sender, RoutedEventArgs e)
+    private void TaskManagerMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        Process.Start(new ProcessStartInfo("ms-settings:taskbar") { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true });
+    }
+
+    private void SettingsMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        ((App)Application.Current).ShowSettings();
     }
 
     private void ExitMenuItem_Click(object sender, RoutedEventArgs e)
@@ -77,6 +87,7 @@ public partial class TaskbarWindow : AppBarWindow
     protected override void CustomClosing()
     {
         _clockTimer.Stop();
+        _taskList.Dispose();
     }
 
     [DllImport("user32.dll")]

@@ -1,0 +1,92 @@
+<UserControl x:Class="MultiBar.Controls.TaskList"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:tasks="clr-namespace:MultiBar.Tasks">
+    <ItemsControl x:Name="Buttons" ItemsSource="{Binding Groups}">
+        <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+
+        <ItemsControl.ItemTemplate>
+            <DataTemplate DataType="{x:Type tasks:TaskGroupViewModel}">
+                <Button x:Name="TaskButton"
+                        Style="{StaticResource TaskbarButtonStyle}"
+                        Width="44"
+                        ToolTip="{Binding ToolTip}"
+                        Click="TaskButton_Click"
+                        PreviewMouseUp="TaskButton_PreviewMouseUp"
+                        Loaded="TaskButton_Loaded"
+                        Unloaded="TaskButton_Unloaded">
+                    <Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="{Binding AppName}" Click="NewInstanceMenuItem_Click" FontWeight="SemiBold" />
+                            <Separator />
+                            <MenuItem x:Name="CloseMenuItem" Header="Cerrar ventana" Click="CloseMenuItem_Click" />
+                        </ContextMenu>
+                    </Button.ContextMenu>
+
+                    <Grid Width="44" Height="40">
+                        <!-- Flashing (needs attention) background, as on Windows 11 -->
+                        <Border x:Name="FlashBackground" CornerRadius="4" Background="#40F7630C" Visibility="Collapsed" />
+
+                        <Grid Width="24" Height="24" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,2">
+                            <Image Source="{Binding Icon}" Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" />
+                            <Image Source="{Binding OverlayIcon}" Width="14" Height="14" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,-4,-4" />
+                        </Grid>
+
+                        <!-- Progress bar under the icon (ITaskbarList3) -->
+                        <Border x:Name="ProgressTrack" Height="3" Margin="8,0,8,1" VerticalAlignment="Bottom" CornerRadius="1.5" Visibility="Collapsed">
+                            <Border x:Name="ProgressFill" HorizontalAlignment="Left" CornerRadius="1.5" Background="#FF6CCB5F"
+                                    Width="{Binding ProgressFraction, Converter={StaticResource FractionToWidth}, ConverterParameter=28}" />
+                        </Border>
+
+                        <!-- Running indicator: short grey pill, long accent pill when active -->
+                        <Border x:Name="Indicator" Height="3" Width="6" CornerRadius="1.5" VerticalAlignment="Bottom" Margin="0,0,0,1"
+                                Background="#FF9D9D9D" Visibility="Collapsed" />
+                    </Grid>
+                </Button>
+
+                <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding IsRunning}" Value="True">
+                        <Setter TargetName="Indicator" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsActive}" Value="True">
+                        <Setter TargetName="Indicator" Property="Width" Value="16" />
+                        <Setter TargetName="Indicator" Property="Background" Value="{DynamicResource AccentBrush}" />
+                        <Setter TargetName="TaskButton" Property="Background" Value="{DynamicResource TaskbarButtonHover}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsFlashing}" Value="True">
+                        <Setter TargetName="FlashBackground" Property="Visibility" Value="Visible" />
+                        <Setter TargetName="Indicator" Property="Width" Value="16" />
+                        <Setter TargetName="Indicator" Property="Background" Value="#FFF7630C" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding HasMultipleWindows}" Value="True">
+                        <Setter TargetName="CloseMenuItem" Property="Header" Value="Cerrar todas las ventanas" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding ProgressState}" Value="TBPF_NORMAL">
+                        <Setter TargetName="ProgressTrack" Property="Visibility" Value="Visible" />
+                        <Setter TargetName="Indicator" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding ProgressState}" Value="TBPF_PAUSED">
+                        <Setter TargetName="ProgressTrack" Property="Visibility" Value="Visible" />
+                        <Setter TargetName="ProgressFill" Property="Background" Value="#FFFCE100" />
+                        <Setter TargetName="Indicator" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding ProgressState}" Value="TBPF_ERROR">
+                        <Setter TargetName="ProgressTrack" Property="Visibility" Value="Visible" />
+                        <Setter TargetName="ProgressFill" Property="Background" Value="#FFFF99A4" />
+                        <Setter TargetName="Indicator" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding ProgressState}" Value="TBPF_INDETERMINATE">
+                        <Setter TargetName="ProgressTrack" Property="Visibility" Value="Visible" />
+                        <Setter TargetName="ProgressFill" Property="Width" Value="28" />
+                        <Setter TargetName="ProgressFill" Property="Opacity" Value="0.6" />
+                        <Setter TargetName="Indicator" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                </DataTemplate.Triggers>
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+</UserControl>

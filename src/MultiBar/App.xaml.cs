@@ -6,6 +6,8 @@ using MultiBar.Bars;
 using MultiBar.Core.Diagnostics;
 using MultiBar.Core.Services;
 using MultiBar.Core.Settings;
+using MultiBar.Core.Tasks;
+using MultiBar.Settings;
 using MultiBar.Theming;
 
 namespace MultiBar;
@@ -20,6 +22,10 @@ public partial class App : Application
     private ShellManager? _shellManager;
     private BarManager? _barManager;
     private ThemeService? _themeService;
+    private AppGroupCategoryProvider? _categoryProvider;
+    private PrimaryTaskbarFilter? _primaryTaskbarFilter;
+    private SettingsWindow? _settingsWindow;
+    private bool _restoreNativeTaskbarsOnExit;
     private readonly SettingsStore _settingsStore = SettingsStore.CreateDefault();
     private AppSettings _settings = new();
 
@@ -68,9 +74,25 @@ public partial class App : Application
 
         ShellConfig config = ShellManager.DefaultShellConfig;
         config.CoexistWithExplorer = true;
+        config.AutoStartTasksService = false;
         _shellManager = new ShellManager(config);
 
+        if (_settings.PrimaryTaskbarShowsOnlyPrimaryWindows)
+        {
+            _primaryTaskbarFilter = new PrimaryTaskbarFilter(_shellManager.Tasks, _shellManager.TasksService,
+                Path.Combine(SettingsStore.DefaultDirectory, "hidden-from-explorer.txt"));
+
+            // Before tasks start, so windows other tools left hidden are listed
+            _primaryTaskbarFilter.AdoptStaleDeletedWindows();
+        }
+
+        // Start tasks with our grouping so every window gets its app category from the start
+        _categoryProvider = new AppGroupCategoryProvider();
+        _shellManager.Tasks.Initialize(_categoryProvider, true);
+        _primaryTaskbarFilter?.Start();
+
         _barManager = new BarManager(_shellManager, _settings, _settingsStore, _themeService);
+        _barManager.BarsReopened += (_, _) => _primaryTaskbarFilter?.ReevaluateAll();
         _barManager.Open();
     }
 
@@ -81,9 +103,15 @@ public partial class App : Application
         try
         {
             _barManager?.Dispose();
+            _primaryTaskbarFilter?.Dispose();
             _shellManager?.AppBarManager.SignalGracefulShutdown();
             _shellManager?.Dispose();
             _settingsStore.Save(_settings);
+
+            if (_restoreNativeTaskbarsOnExit)
+            {
+                ApplyNativeTaskbarRestore();
+            }
         }
         catch (Exception ex)
         {
@@ -130,24 +158,82 @@ public partial class App : Application
         ExplorerProcess.Restart();
     }
 
+    /// <summary>
+    /// Saves settings changed in the settings window and applies them.
+    /// </summary>
+    public void ApplySettings()
+    {
+        _settingsStore.Save(_settings);
+
+        if (_shellManager != null)
+        {
+            if (_settings.PrimaryTaskbarShowsOnlyPrimaryWindows && _primaryTaskbarFilter == null)
+            {
+                _primaryTaskbarFilter = new PrimaryTaskbarFilter(_shellManager.Tasks, _shellManager.TasksService,
+                    Path.Combine(SettingsStore.DefaultDirectory, "hidden-from-explorer.txt"));
+                _primaryTaskbarFilter.Start();
+            }
+            else if (!_settings.PrimaryTaskbarShowsOnlyPrimaryWindows && _primaryTaskbarFilter != null)
+            {
+                _primaryTaskbarFilter.Dispose();
+                _primaryTaskbarFilter = null;
+            }
+        }
+
+        _barManager?.Reopen();
+    }
+
+    public void ShowSettings()
+    {
+        if (_settingsWindow != null)
+        {
+            _settingsWindow.Activate();
+            return;
+        }
+
+        _settingsWindow = new SettingsWindow(_settings);
+        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow.Show();
+    }
+
+    /// <summary>
+    /// Turns Windows' own secondary taskbars back on after MultiBar has closed its bars.
+    /// </summary>
+    public void RestoreNativeTaskbarsAndExit()
+    {
+        if (!ConfirmRestoreNativeTaskbars())
+        {
+            return;
+        }
+
+        _restoreNativeTaskbarsOnExit = true;
+        Shutdown();
+    }
+
     private void RestoreNativeTaskbars()
+    {
+        if (ConfirmRestoreNativeTaskbars())
+        {
+            ApplyNativeTaskbarRestore();
+        }
+    }
+
+    private bool ConfirmRestoreNativeTaskbars()
     {
         if (_settings.OriginalMultiMonitorTaskbar != true)
         {
             MessageBox.Show("MultiBar no cambió la opción \"Mostrar mi barra de tareas en todas las pantallas\"; no hay nada que restaurar.",
                 "MultiBar", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
+            return false;
         }
 
-        MessageBoxResult answer = MessageBox.Show(
+        return MessageBox.Show(
             "Se volverán a activar las barras de tareas nativas en los monitores secundarios y se reiniciará el Explorador de Windows. ¿Continuar?",
-            "MultiBar", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            "MultiBar", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+    }
 
-        if (answer != MessageBoxResult.Yes)
-        {
-            return;
-        }
-
+    private void ApplyNativeTaskbarRestore()
+    {
         NativeTaskbarController.SetMultiMonitorTaskbarEnabled(true);
         _settings.OriginalMultiMonitorTaskbar = null;
         _settingsStore.Save(_settings);

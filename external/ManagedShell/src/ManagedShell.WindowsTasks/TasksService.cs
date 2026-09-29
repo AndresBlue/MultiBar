@@ -8,6 +8,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Forms;
+using System.Windows.Threading;
 using ManagedShell.Common.Enums;
 using ManagedShell.Common.SupportingClasses;
 using static ManagedShell.Interop.NativeMethods;
@@ -24,6 +25,11 @@ namespace ManagedShell.WindowsTasks
         public event EventHandler<WindowEventArgs> MonitorChanged;
 
         private NativeWindowEx _HookWin;
+
+        // When coexisting: the window ITaskbarList sends to (see CoexistTaskbandProc)
+        private NativeWindowEx _taskbandWin;
+
+        private IntPtr TaskbarListTargetHwnd => _taskbandWin?.Handle ?? _HookWin.Handle;
         private object _windowsLock = new object();
         internal bool IsInitialized;
         private IconSize _taskIconSize;
@@ -103,8 +109,14 @@ namespace ManagedShell.WindowsTasks
                 TASKBARBUTTONCREATEDMESSAGE = RegisterWindowMessage("TaskbarButtonCreated");
                 _HookWin.MessageReceived += ShellWinProc;
 
-                // runs after ShellWinProc, so ITaskbarList messages reach Explorer after we process them
-                if (EnvironmentHelper.CoexistWithExplorer) _HookWin.MessageReceived += CoexistForwardProc;
+                if (EnvironmentHelper.CoexistWithExplorer)
+                {
+                    // ITaskbarList talks to a separate window, so its AddTab/DeleteTab shell hook messages
+                    // aren't mistaken for real window creation/destruction
+                    _taskbandWin = new NativeWindowEx();
+                    _taskbandWin.CreateHandle(new CreateParams());
+                    _taskbandWin.MessageReceived += CoexistTaskbandProc;
+                }
 
                 if (EnvironmentHelper.IsWindows8OrBetter)
                 {
@@ -144,7 +156,7 @@ namespace ManagedShell.WindowsTasks
                 }
 
                 // set window for ITaskbarList
-                setTaskbarListHwnd(_HookWin.Handle);
+                setTaskbarListHwnd(TaskbarListTargetHwnd);
 
                 // adjust minimize animation (a system-wide setting Explorer manages when coexisting)
                 if (!EnvironmentHelper.CoexistWithExplorer) SetMinimizedMetrics();
@@ -207,6 +219,8 @@ namespace ManagedShell.WindowsTasks
                 if (moveEventHook != IntPtr.Zero) UnhookWinEvent(moveEventHook);
                 _HookWin.DestroyHandle();
                 setTaskbarListHwnd(IntPtr.Zero);
+                _taskbandWin?.DestroyHandle();
+                _taskbandWin = null;
                 IsInitialized = false;
                 Windows.Clear();
             }
@@ -529,7 +543,7 @@ namespace ManagedShell.WindowsTasks
             else if (msg.Msg == WM_TASKBARCREATEDMESSAGE)
             {
                 ShellLogger.Debug("TasksService: TaskbarCreated received, setting ITaskbarList window");
-                setTaskbarListHwnd(_HookWin.Handle);
+                setTaskbarListHwnd(TaskbarListTargetHwnd);
             }
             else if (msg.Msg >= (int)WM.USER)
             {
@@ -699,20 +713,44 @@ namespace ManagedShell.WindowsTasks
             }
         }
 
+        /// <summary>
+        /// Windows the host app removed from Explorer's taskbar with ITaskbarList::DeleteTab (for example, to keep
+        /// Explorer's taskbar to one monitor). Their "ITaskList_Deleted" property is ignored when deciding what to show.
+        /// Callers must update this set on the UI thread.
+        /// </summary>
+        public System.Collections.Generic.HashSet<IntPtr> HostDeletedWindows { get; } = new System.Collections.Generic.HashSet<IntPtr>();
+
         // Explorer's ITaskbarList target, which messages are forwarded to when coexisting
         private IntPtr _explorerTaskbandHwnd;
 
         // Our own Shell_TrayWnd that we pointed at the hook window when coexisting
         private IntPtr _coexistTrayHwnd;
 
-        private void CoexistForwardProc(ref Message msg, ref bool handled)
+        // Receives what apps send through ITaskbarList when coexisting, processes it, and passes it on to Explorer
+        private void CoexistTaskbandProc(ref Message msg, ref bool handled)
         {
-            // ITaskbarList messages are WM_USER-based; registered messages (shell hook etc.) are 0xC000+
-            if (msg.Msg < (int)WM.USER || msg.Msg >= 0x8000)
+            if (msg.Msg == WM_SHELLHOOKMESSAGE)
             {
+                // ITaskbarList::AddTab/DeleteTab/ActivateTab arrive as shell hook messages sent straight to the
+                // taskband. They are requests to Explorer's taskbar, not real window events, so forward them and
+                // only re-check whether the window should be shown (AddTab/DeleteTab toggle "ITaskList_Deleted").
+                IntPtr hWnd = msg.LParam;
+                forwardToExplorerTaskband(ref msg, ref handled);
+                handled = true;
+                Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() => refreshTaskbarVisibility(hWnd)));
                 return;
             }
 
+            // ITaskbarList messages are WM_USER-based; other registered messages are 0xC000+
+            if (msg.Msg >= (int)WM.USER && msg.Msg < 0x8000)
+            {
+                ShellWinProc(ref msg, ref handled);
+                forwardToExplorerTaskband(ref msg, ref handled);
+            }
+        }
+
+        private void forwardToExplorerTaskband(ref Message msg, ref bool handled)
+        {
             if (_explorerTaskbandHwnd == IntPtr.Zero || !IsWindow(_explorerTaskbandHwnd))
             {
                 return;
@@ -720,6 +758,27 @@ namespace ManagedShell.WindowsTasks
 
             msg.Result = SendMessage(_explorerTaskbandHwnd, msg.Msg, msg.WParam, msg.LParam);
             handled = true;
+        }
+
+        private void refreshTaskbarVisibility(IntPtr hWnd)
+        {
+            if (!IsInitialized || hWnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            lock (_windowsLock)
+            {
+                ApplicationWindow win = Windows.FirstOrDefault(w => w.Handle == hWnd);
+                if (win != null)
+                {
+                    win.SetShowInTaskbar();
+                }
+                else if (IsWindow(hWnd))
+                {
+                    addWindow(hWnd, ApplicationWindow.WindowState.Inactive, true);
+                }
+            }
         }
 
         // When coexisting, only our own (hidden) Shell_TrayWnd gets pointed at the hook window. Explorer's

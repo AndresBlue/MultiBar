@@ -8,6 +8,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>MultiBar</AssemblyName>
     <RootNamespace>MultiBar</RootNamespace>
+    <!-- WPF Fluent (Windows 11) theme via Application.ThemeMode is still marked experimental -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
