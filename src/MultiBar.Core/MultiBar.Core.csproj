@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>$(MultiBarTfm)</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- ManagedShell.csproj references its parts with PrivateAssets=all, so each part is referenced directly -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\external\ManagedShell\src\ManagedShell\ManagedShell.csproj" />
+    <ProjectReference Include="..\..\external\ManagedShell\src\ManagedShell.AppBar\ManagedShell.AppBar.csproj" />
+    <ProjectReference Include="..\..\external\ManagedShell\src\ManagedShell.Common\ManagedShell.Common.csproj" />
+    <ProjectReference Include="..\..\external\ManagedShell\src\ManagedShell.Interop\ManagedShell.Interop.csproj" />
+    <ProjectReference Include="..\..\external\ManagedShell\src\ManagedShell.ShellFolders\ManagedShell.ShellFolders.csproj" />
+    <ProjectReference Include="..\..\external\ManagedShell\src\ManagedShell.UWPInterop\ManagedShell.UWPInterop.csproj" />
+    <ProjectReference Include="..\..\external\ManagedShell\src\ManagedShell.WindowsTasks\ManagedShell.WindowsTasks.csproj" />
+    <ProjectReference Include="..\..\external\ManagedShell\src\ManagedShell.WindowsTray\ManagedShell.WindowsTray.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MultiBar.Tests" />
+  </ItemGroup>
+
+</Project>

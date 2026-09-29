@@ -1,0 +1,24 @@
+<Solution>
+  <Folder Name="/external/" />
+  <Folder Name="/external/ManagedShell/" />
+  <Folder Name="/external/ManagedShell/src/">
+    <Project Path="external/ManagedShell/src/ManagedShell.AppBar/ManagedShell.AppBar.csproj" />
+    <Project Path="external/ManagedShell/src/ManagedShell.Common/ManagedShell.Common.csproj" />
+    <Project Path="external/ManagedShell/src/ManagedShell.Interop/ManagedShell.Interop.csproj" />
+    <Project Path="external/ManagedShell/src/ManagedShell.ShellFolders/ManagedShell.ShellFolders.csproj" />
+    <Project Path="external/ManagedShell/src/ManagedShell.UWPInterop/ManagedShell.UWPInterop.csproj" />
+    <Project Path="external/ManagedShell/src/ManagedShell.WindowsTasks/ManagedShell.WindowsTasks.csproj" />
+    <Project Path="external/ManagedShell/src/ManagedShell.WindowsTray/ManagedShell.WindowsTray.csproj" />
+    <Project Path="external/ManagedShell/src/ManagedShell/ManagedShell.csproj" />
+  </Folder>
+  <Folder Name="/spikes/">
+    <Project Path="spikes/MultiBar.Spikes/MultiBar.Spikes.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/MultiBar.Core/MultiBar.Core.csproj" />
+    <Project Path="src/MultiBar/MultiBar.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MultiBar.Tests/MultiBar.Tests.csproj" />
+  </Folder>
+</Solution>
