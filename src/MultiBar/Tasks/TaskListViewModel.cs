@@ -69,13 +69,11 @@ public sealed class TaskListViewModel : IDisposable
     }
 
     /// <summary>
-    /// Pins shortcuts or programs dropped on the bar, skipping apps that are already pinned.
+    /// Pins items dropped on the bar, skipping apps that are already pinned.
     /// </summary>
-    public void PinFiles(IEnumerable<string> paths)
+    public void PinItems(IEnumerable<PinnedItem> pins)
     {
-        AddPins(paths
-            .Where(p => File.Exists(p))
-            .Select(p => new PinnedItem { Kind = PinnedItemKind.Path, Path = p, DisplayName = Path.GetFileNameWithoutExtension(p) }));
+        AddPins(pins);
     }
 
     /// <summary>

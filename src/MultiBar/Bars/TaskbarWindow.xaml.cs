@@ -7,6 +7,7 @@ using ManagedShell;
 using ManagedShell.AppBar;
 using MultiBar.Core.Services;
 using MultiBar.Core.Settings;
+using MultiBar.Core.Tasks;
 using MultiBar.Tasks;
 
 namespace MultiBar.Bars;
@@ -108,16 +109,14 @@ public partial class TaskbarWindow : AppBarWindow
     private void Bar_DragOver(object sender, DragEventArgs e)
     {
         // Shortcuts and programs dropped on the bar get pinned to it
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.None;
+        e.Effects = ShellDropReader.CanRead(e.Data) ? DragDropEffects.Link : DragDropEffects.None;
         e.Handled = true;
     }
 
     private void Bar_Drop(object sender, DragEventArgs e)
     {
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
-        {
-            _taskList.PinFiles(files);
-        }
+        // Files from Explorer, or apps from the Start menu (which drags shell items, not files)
+        _taskList.PinItems(ShellDropReader.ReadPins(e.Data));
     }
 
     private void TaskManagerMenuItem_Click(object sender, RoutedEventArgs e)

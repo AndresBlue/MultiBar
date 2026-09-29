@@ -14,6 +14,19 @@ public static class PinResolver
     {
         if (pin.Kind == PinnedItemKind.AppUserModelId)
         {
+            // Desktop apps without an explicit AUMID group by executable, not by their AppsFolder ID
+            if (pin.AppUserModelId != null && AppIdentity.TryParseKnownFolderAppId(pin.AppUserModelId, out _, out _))
+            {
+                string? executable = pin.Path ?? AppIdentity.ResolveKnownFolderAppId(pin.AppUserModelId);
+                if (executable != null && executable.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase))
+                {
+                    (string? linkAumid, string? linkTarget) = ShortcutInfo.Read(executable);
+                    return AppIdentity.GetGroupKey(linkAumid, linkTarget ?? executable);
+                }
+
+                return AppIdentity.GetGroupKey(null, executable);
+            }
+
             return AppIdentity.GetGroupKey(pin.AppUserModelId, pin.Path);
         }
 

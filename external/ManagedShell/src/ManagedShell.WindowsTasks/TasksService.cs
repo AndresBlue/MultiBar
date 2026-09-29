@@ -24,6 +24,12 @@ namespace ManagedShell.WindowsTasks
         public event EventHandler<FullScreenEventArgs> FullScreenChanged;
         public event EventHandler<WindowEventArgs> MonitorChanged;
 
+        /// <summary>
+        /// When coexisting with Explorer: an app asked Explorer's taskbar to add, remove or activate a window's button
+        /// (ITaskbarList::AddTab/DeleteTab/ActivateTab). Set Cancel to keep the request from reaching Explorer.
+        /// </summary>
+        public event EventHandler<TaskbandRequestEventArgs> TaskbandRequest;
+
         private NativeWindowEx _HookWin;
 
         // When coexisting: the window ITaskbarList sends to (see CoexistTaskbandProc)
@@ -735,7 +741,13 @@ namespace ManagedShell.WindowsTasks
                 // taskband. They are requests to Explorer's taskbar, not real window events, so forward them and
                 // only re-check whether the window should be shown (AddTab/DeleteTab toggle "ITaskList_Deleted").
                 IntPtr hWnd = msg.LParam;
-                forwardToExplorerTaskband(ref msg, ref handled);
+
+                var args = new TaskbandRequestEventArgs((HSHELL)msg.WParam.ToInt32(), hWnd);
+                TaskbandRequest?.Invoke(this, args);
+                if (!args.Cancel)
+                {
+                    forwardToExplorerTaskband(ref msg, ref handled);
+                }
                 handled = true;
                 Dispatcher.CurrentDispatcher.BeginInvoke(new Action(() => refreshTaskbarVisibility(hWnd)));
                 return;

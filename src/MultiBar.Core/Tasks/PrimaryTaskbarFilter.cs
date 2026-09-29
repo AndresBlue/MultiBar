@@ -23,6 +23,9 @@ public sealed class PrimaryTaskbarFilter : IDisposable
     private ICollectionView? _windows;
     private ITaskbarList? _taskbarList;
 
+    // Apps (and Explorer events) can put a hidden window back on Explorer's taskbar; re-check periodically
+    private readonly System.Windows.Threading.DispatcherTimer _verifyTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+
     public PrimaryTaskbarFilter(ManagedShell.WindowsTasks.Tasks tasks, TasksService tasksService, string stateFile)
     {
         _tasks = tasks;
@@ -61,6 +64,9 @@ public sealed class PrimaryTaskbarFilter : IDisposable
         _windows = _tasks.CreateGroupedWindowsCollection();
         _windows.CollectionChanged += Windows_CollectionChanged;
         _tasksService.MonitorChanged += TasksService_MonitorChanged;
+        _tasksService.TaskbandRequest += TasksService_TaskbandRequest;
+        _verifyTimer.Tick += (_, _) => ReevaluateAll();
+        _verifyTimer.Start();
 
         ReevaluateAll();
     }
@@ -75,12 +81,16 @@ public sealed class PrimaryTaskbarFilter : IDisposable
             return;
         }
 
+        bool changed = false;
         foreach (ApplicationWindow window in _windows.Cast<ApplicationWindow>().ToList())
         {
-            Evaluate(window);
+            changed |= Evaluate(window);
         }
 
-        SaveState();
+        if (changed)
+        {
+            SaveState();
+        }
     }
 
     private void Windows_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -107,15 +117,38 @@ public sealed class PrimaryTaskbarFilter : IDisposable
 
     private void TasksService_MonitorChanged(object? sender, WindowEventArgs e)
     {
-        Evaluate(e.Window);
-        SaveState();
+        if (Evaluate(e.Window))
+        {
+            SaveState();
+        }
     }
 
-    private void Evaluate(ApplicationWindow window)
+    private void TasksService_TaskbandRequest(object? sender, TaskbandRequestEventArgs e)
+    {
+        // Some apps (Chromium, Electron...) call ITaskbarList::AddTab on their own windows now and then, which
+        // would put a window on another monitor back on Explorer's taskbar
+        if (e.Code == ManagedShell.Interop.NativeMethods.HSHELL.WINDOWCREATED && _deleted.Contains(e.Handle) && !IsOnPrimary(e.Handle))
+        {
+            e.Cancel = true;
+
+            // AddTab already cleared the property in the app's process; restore it
+            SetProp(e.Handle, DeletedProp, new IntPtr(1));
+            ShellLogger.Debug($"PrimaryTaskbarFilter: Blocked AddTab for window {e.Handle} on a secondary monitor");
+        }
+    }
+
+    private static bool IsOnPrimary(IntPtr hwnd) =>
+        MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */) == MonitorFromPoint(default, MONITOR_DEFAULTTOPRIMARY);
+
+    /// <summary>
+    /// Hides or shows a window on Explorer's taskbar depending on its monitor. Returns true if the set of hidden
+    /// windows changed.
+    /// </summary>
+    private bool Evaluate(ApplicationWindow window)
     {
         if (_taskbarList == null)
         {
-            return;
+            return false;
         }
 
         IntPtr hwnd = window.Handle;
@@ -130,19 +163,33 @@ public sealed class PrimaryTaskbarFilter : IDisposable
                 _deleted.Add(hwnd);
                 _taskbarList.DeleteTab(hwnd);
                 ShellLogger.Debug($"PrimaryTaskbarFilter: Removed {window.Title} from Explorer's taskbar");
+                return true;
             }
-            else if (onPrimary && _deleted.Contains(hwnd))
+
+            if (!onPrimary && GetProp(hwnd, DeletedProp) == IntPtr.Zero)
             {
-                _taskbarList.AddTab(hwnd);
+                // Something put it back on Explorer's taskbar
+                _taskbarList.DeleteTab(hwnd);
+                ShellLogger.Debug($"PrimaryTaskbarFilter: Hid {window.Title} from Explorer's taskbar again");
+                return false;
+            }
+
+            if (onPrimary && _deleted.Contains(hwnd))
+            {
+                // Forget it first, so our own AddTab isn't blocked as if an app had sent it
                 _deleted.Remove(hwnd);
                 _tasksService.HostDeletedWindows.Remove(hwnd);
+                _taskbarList.AddTab(hwnd);
                 ShellLogger.Debug($"PrimaryTaskbarFilter: Returned {window.Title} to Explorer's taskbar");
+                return true;
             }
         }
         catch (COMException ex)
         {
             ShellLogger.Warning($"PrimaryTaskbarFilter: ITaskbarList call failed for {window.Title}: {ex.Message}");
         }
+
+        return false;
     }
 
     private void RestoreFromStateFile()
@@ -193,6 +240,8 @@ public sealed class PrimaryTaskbarFilter : IDisposable
     public void Dispose()
     {
         _tasksService.MonitorChanged -= TasksService_MonitorChanged;
+        _tasksService.TaskbandRequest -= TasksService_TaskbandRequest;
+        _verifyTimer.Stop();
         if (_windows != null)
         {
             _windows.CollectionChanged -= Windows_CollectionChanged;
@@ -259,6 +308,8 @@ public sealed class PrimaryTaskbarFilter : IDisposable
 
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT pt, uint flags);
     [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool SetProp(IntPtr hWnd, string name, IntPtr data);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr GetProp(IntPtr hWnd, string name);
 
     [ComImport]
