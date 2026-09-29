@@ -1,0 +1,11 @@
+# Build output
+bin/
+obj/
+*.user
+.vs/
+*.suo
+artifacts/
+publish/
+
+# Reference clones (RetroBar, upstream ManagedShell) used while porting
+.ref/

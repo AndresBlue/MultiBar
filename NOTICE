@@ -1,0 +1,11 @@
+MultiBar
+Copyright 2026 AndresBlue
+
+This product includes software developed by the ManagedShell project
+(https://github.com/cairoshell/ManagedShell), licensed under the Apache License 2.0.
+It is vendored under external/ManagedShell with local modifications
+(CoexistWithExplorer mode for the tray and tasks services).
+
+Portions of this product are ported from RetroBar
+(https://github.com/dremin/RetroBar), licensed under the Apache License 2.0.
+Ported files carry a header noting their origin.
