@@ -41,6 +41,7 @@ public sealed class SettingsStore
 
             // Dictionary comparers aren't serialized; restore case-insensitive keys
             settings.Monitors = new Dictionary<string, MonitorSettings>(settings.Monitors, StringComparer.OrdinalIgnoreCase);
+            settings.TrayIconPromotion = new Dictionary<string, bool>(settings.TrayIconPromotion ?? new(), StringComparer.OrdinalIgnoreCase);
             return settings;
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)

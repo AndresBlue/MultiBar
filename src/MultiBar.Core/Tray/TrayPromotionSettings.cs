@@ -13,6 +13,15 @@ public sealed class TrayPromotionSettings
 
     private List<Entry> _entries = new();
 
+    /// <summary>MultiBar's own choices, which win over Windows' on MultiBar's bars.</summary>
+    public IDictionary<string, bool>? Overrides { get; set; }
+
+    /// <summary>
+    /// Stable identity for a tray icon: its GUID, or executable + icon ID (titles change, e.g. temperature readouts).
+    /// </summary>
+    public static string KeyFor(Guid iconGuid, string? executablePath, uint uid) =>
+        iconGuid != Guid.Empty ? iconGuid.ToString() : $"{executablePath?.ToLowerInvariant()}|{uid}";
+
     public void Reload()
     {
         var entries = new List<Entry>();
@@ -47,6 +56,11 @@ public sealed class TrayPromotionSettings
     /// </summary>
     public bool IsPromoted(Guid iconGuid, string? executablePath, uint uid)
     {
+        if (Overrides != null && Overrides.TryGetValue(KeyFor(iconGuid, executablePath, uid), out bool overridden))
+        {
+            return overridden;
+        }
+
         if (iconGuid != Guid.Empty)
         {
             return _entries.Any(e => e.IconGuid == iconGuid && e.Promoted);

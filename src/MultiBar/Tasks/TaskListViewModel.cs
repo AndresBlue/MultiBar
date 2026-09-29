@@ -196,6 +196,34 @@ public sealed class TaskListViewModel : IDisposable
         }
     }
 
+    private List<ApplicationWindow> _minimizedByShowDesktop = new();
+
+    /// <summary>
+    /// "Show desktop" for this monitor only: minimizes its windows, and restores them on the next click.
+    /// </summary>
+    public void ToggleShowDesktop()
+    {
+        List<ApplicationWindow> open = _windows.Cast<ApplicationWindow>().Where(w => !w.IsMinimized && w.CanMinimize).ToList();
+
+        if (open.Count > 0)
+        {
+            foreach (ApplicationWindow window in open)
+            {
+                window.Minimize();
+            }
+
+            _minimizedByShowDesktop = open;
+            return;
+        }
+
+        foreach (ApplicationWindow window in _minimizedByShowDesktop.Where(w => w.IsMinimized))
+        {
+            window.Restore();
+        }
+
+        _minimizedByShowDesktop.Clear();
+    }
+
     private void Group_Launched(object? sender, IntPtr hMonitor)
     {
         if (sender is TaskGroupViewModel group)

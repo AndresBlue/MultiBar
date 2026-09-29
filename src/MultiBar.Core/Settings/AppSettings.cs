@@ -31,6 +31,12 @@ public sealed class AppSettings
     /// Per-monitor settings, keyed by <see cref="KnownMonitor.Key"/>.
     /// </summary>
     public Dictionary<string, MonitorSettings> Monitors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Tray icons moved between the bar and the "^" flyout in MultiBar (true = on the bar), keyed by
+    /// <see cref="MultiBar.Core.Tray.TrayPromotionSettings.KeyFor"/>. Overrides Windows' own choice on MultiBar's bars only.
+    /// </summary>
+    public Dictionary<string, bool> TrayIconPromotion { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class MonitorSettings

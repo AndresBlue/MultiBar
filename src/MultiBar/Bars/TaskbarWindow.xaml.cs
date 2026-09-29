@@ -26,6 +26,9 @@ public partial class TaskbarWindow : AppBarWindow
     private readonly TaskListViewModel _taskList;
     private bool _startWasOpen;
     private bool _openedStart;
+    private bool _quickSettingsWasOpen;
+    private bool _notificationCenterWasOpen;
+    private readonly MultiBar.SystemIcons.SystemIconsViewModel _systemIcons;
 
     public TaskbarWindow(ShellManager shellManager, AppBarScreen screen, string monitorKey, MonitorSettings monitorSettings, BarManager barManager)
         : base(shellManager.AppBarManager, shellManager.ExplorerHelper, shellManager.FullScreenHelper,
@@ -55,9 +58,14 @@ public partial class TaskbarWindow : AppBarWindow
         {
             // Apps place tray menus against the Shell_TrayWnd they find (ours), so move it here before a click
             Tray.Attach(shellManager.NotificationArea, barManager.TrayPromotion,
-                () => _barManager.TrayHost?.HostOn(Handle, TimeSpan.FromSeconds(3)));
+                () => _barManager.TrayHost?.HostOn(Handle, TimeSpan.FromSeconds(3)),
+                barManager.SetTrayIconPromoted);
             _barManager.TrayPromotionChanged += BarManager_TrayPromotionChanged;
         }
+
+        _systemIcons = new MultiBar.SystemIcons.SystemIconsViewModel(barManager.Audio, barManager.Network);
+        SystemIconsButton.DataContext = _systemIcons;
+        BatteryGlyph.Visibility = _systemIcons.HasBattery ? Visibility.Visible : Visibility.Collapsed;
 
         _clockTimer.Tick += (_, _) => UpdateClock();
         UpdateClock();
@@ -71,6 +79,7 @@ public partial class TaskbarWindow : AppBarWindow
         DateTime now = DateTime.Now;
         TimeText.Text = now.ToString("t");
         DateText.Text = now.ToString("d");
+        ClockButton.ToolTip = now.ToString("D");
 
         // Tick again right after the next minute starts, instead of polling every second
         _clockTimer.Interval = TimeSpan.FromSeconds(60 - now.Second) + TimeSpan.FromMilliseconds(50);
@@ -132,6 +141,58 @@ public partial class TaskbarWindow : AppBarWindow
         _taskList.PinItems(ShellDropReader.ReadPins(e.Data));
     }
 
+    private void StartButton_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        // Right-clicking Start opens the Win+X menu, as on Windows
+        _barManager.TrayHost?.HostOn(Handle, TimeSpan.FromSeconds(1.5));
+        ManagedShell.Common.Helpers.ShellHelper.ShowStartContextMenu();
+        e.Handled = true;
+    }
+
+    private void SearchButton_Click(object sender, RoutedEventArgs e)
+    {
+        _barManager.TrayHost?.HostOn(Handle, TimeSpan.FromSeconds(1.5));
+        ManagedShell.Common.Helpers.ShellHelper.ShowStartSearchMenu();
+    }
+
+    private void SystemIconsButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // Clicking the bar closes an open panel before Click fires; remember it so the click doesn't reopen it
+        _quickSettingsWasOpen = ShellFlyouts.IsQuickSettingsOpen;
+    }
+
+    private void SystemIconsButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_quickSettingsWasOpen)
+        {
+            ShellFlyouts.ShowQuickSettings(Screen.HMonitor);
+        }
+    }
+
+    private void SystemIconsButton_MouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        _systemIcons.StepVolume(e.Delta);
+        e.Handled = true;
+    }
+
+    private void ClockButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _notificationCenterWasOpen = ShellFlyouts.IsNotificationCenterOpen;
+    }
+
+    private void ClockButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_notificationCenterWasOpen)
+        {
+            ShellFlyouts.ShowNotificationCenter(Screen.HMonitor);
+        }
+    }
+
+    private void ShowDesktopButton_Click(object sender, RoutedEventArgs e)
+    {
+        _taskList.ToggleShowDesktop();
+    }
+
     private void TaskManagerMenuItem_Click(object sender, RoutedEventArgs e)
     {
         Process.Start(new ProcessStartInfo("taskmgr.exe") { UseShellExecute = true });
@@ -149,6 +210,7 @@ public partial class TaskbarWindow : AppBarWindow
 
     protected override void CustomClosing()
     {
+        _systemIcons.Dispose();
         _barManager.TrayPromotionChanged -= BarManager_TrayPromotionChanged;
         Tray.Detach();
         _barManager.StartMenuVisibilityChanged -= BarManager_StartMenuVisibilityChanged;

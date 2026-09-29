@@ -31,6 +31,8 @@ public sealed class BarManager : IDisposable
     private LaunchTracker? _launchTracker;
     private readonly MultiBar.Core.Tray.TrayPromotionSettings _trayPromotion = new();
     private readonly DispatcherTimer _trayPromotionTimer = new() { Interval = TimeSpan.FromSeconds(10) };
+    private MultiBar.Core.SystemStatus.AudioService? _audio;
+    private MultiBar.Core.SystemStatus.NetworkService? _network;
     private readonly ManagedShell.Common.Helpers.AppVisibilityHelper _appVisibility = new(true);
     private List<ScreenState> _screenState = new();
 
@@ -70,6 +72,21 @@ public sealed class BarManager : IDisposable
     /// <summary>Raised when those choices may have changed.</summary>
     public event EventHandler? TrayPromotionChanged;
 
+    /// <summary>Default playback device volume; null if Core Audio is unavailable.</summary>
+    public MultiBar.Core.SystemStatus.AudioService? Audio => _audio;
+
+    public MultiBar.Core.SystemStatus.NetworkService? Network => _network;
+
+    /// <summary>
+    /// Moves a tray icon between the bar and the "^" flyout on MultiBar's bars (dragged by the user).
+    /// </summary>
+    public void SetTrayIconPromoted(string key, bool promoted)
+    {
+        _settings.TrayIconPromotion[key] = promoted;
+        SaveSettings();
+        RefreshTrayPromotion();
+    }
+
     /// <summary>Whether the Windows Start menu is open right now.</summary>
     public bool IsStartMenuOpen => _appVisibility.IsLauncherVisible();
 
@@ -89,7 +106,26 @@ public sealed class BarManager : IDisposable
 
         _launchTracker = new LaunchTracker(_shellManager.Tasks);
 
+        try
+        {
+            _audio = new MultiBar.Core.SystemStatus.AudioService();
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidCastException)
+        {
+            ShellLogger.Warning($"BarManager: Volume icon unavailable: {e.Message}");
+        }
+
+        try
+        {
+            _network = new MultiBar.Core.SystemStatus.NetworkService();
+        }
+        catch (Exception e)
+        {
+            ShellLogger.Warning($"BarManager: Network icon unavailable: {e.Message}");
+        }
+
         // Windows' show/hide choices for tray icons: re-read when icons appear, and now and then for changes in Settings
+        _trayPromotion.Overrides = _settings.TrayIconPromotion;
         _trayPromotion.Reload();
         _trayPromotionTimer.Tick += (_, _) => RefreshTrayPromotion();
         _trayPromotionTimer.Start();
@@ -236,6 +272,8 @@ public sealed class BarManager : IDisposable
         _events?.Dispose();
         _trayHost?.Dispose();
         _launchTracker?.Dispose();
+        _audio?.Dispose();
+        _network?.Dispose();
         _appVisibility.Dispose();
     }
 

@@ -44,33 +44,71 @@
 
             <!-- Center group: Start, then pinned and running apps (Windows 11 default alignment) -->
             <StackPanel x:Name="CenterGroup" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Stretch">
-                <Button x:Name="StartButton" Style="{StaticResource TaskbarButtonStyle}" ToolTip="Inicio"
-                        PreviewMouseLeftButtonDown="StartButton_PreviewMouseLeftButtonDown" Click="StartButton_Click">
-                    <!-- Windows 11 logo: four squares -->
-                    <Canvas Width="20" Height="20">
-                        <Canvas.Resources>
-                            <LinearGradientBrush x:Key="LogoBrush" StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#FF1BA1E2" Offset="0" />
-                                <GradientStop Color="#FF0063B1" Offset="1" />
+                <Button x:Name="StartButton" Style="{StaticResource TaskbarButtonStyle}" ToolTip="Inicio" Width="44"
+                        PreviewMouseLeftButtonDown="StartButton_PreviewMouseLeftButtonDown" Click="StartButton_Click"
+                        MouseRightButtonUp="StartButton_MouseRightButtonUp">
+                    <!-- Windows 11 logo: four squares with a light-to-deep blue gradient, 24 px like the native button -->
+                    <Path Width="24" Height="24" Stretch="None">
+                        <Path.Data>
+                            <GeometryGroup>
+                                <RectangleGeometry Rect="1,1,10.5,10.5" />
+                                <RectangleGeometry Rect="12.5,1,10.5,10.5" />
+                                <RectangleGeometry Rect="1,12.5,10.5,10.5" />
+                                <RectangleGeometry Rect="12.5,12.5,10.5,10.5" />
+                            </GeometryGroup>
+                        </Path.Data>
+                        <Path.Fill>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                                <GradientStop Color="#FF6FD3FF" Offset="0" />
+                                <GradientStop Color="#FF1E90FF" Offset="0.55" />
+                                <GradientStop Color="#FF0A5FD1" Offset="1" />
                             </LinearGradientBrush>
-                        </Canvas.Resources>
-                        <Rectangle Canvas.Left="0" Canvas.Top="0" Width="9.5" Height="9.5" Fill="{StaticResource LogoBrush}" />
-                        <Rectangle Canvas.Left="10.5" Canvas.Top="0" Width="9.5" Height="9.5" Fill="{StaticResource LogoBrush}" />
-                        <Rectangle Canvas.Left="0" Canvas.Top="10.5" Width="9.5" Height="9.5" Fill="{StaticResource LogoBrush}" />
-                        <Rectangle Canvas.Left="10.5" Canvas.Top="10.5" Width="9.5" Height="9.5" Fill="{StaticResource LogoBrush}" />
-                    </Canvas>
+                        </Path.Fill>
+                    </Path>
+                </Button>
+                <Button x:Name="SearchButton" Style="{StaticResource TaskbarButtonStyle}" ToolTip="Buscar" Width="44" Click="SearchButton_Click">
+                    <TextBlock Text="&#xE721;" FontFamily="{DynamicResource IconFont}" FontSize="18" />
                 </Button>
                 <controls:TaskList x:Name="TaskListControl" />
             </StackPanel>
 
             <!-- Right group: notification area, system icons and clock -->
             <StackPanel x:Name="RightGroup" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Stretch">
-                <controls:TrayArea x:Name="Tray" Margin="0,0,4,0" />
-                <Button x:Name="ClockButton" Style="{StaticResource TaskbarButtonStyle}" Padding="8,0" Margin="2,4,12,4">
+                <controls:TrayArea x:Name="Tray" Margin="0,0,2,0" />
+
+                <!-- Network, volume and battery share one hover target that opens Quick Settings, like Windows 11 -->
+                <Button x:Name="SystemIconsButton" Style="{StaticResource TaskbarButtonStyle}" Padding="10,0"
+                        PreviewMouseLeftButtonDown="SystemIconsButton_PreviewMouseLeftButtonDown" Click="SystemIconsButton_Click"
+                        MouseWheel="SystemIconsButton_MouseWheel">
+                    <StackPanel Orientation="Horizontal" TextElement.FontFamily="{DynamicResource IconFont}" TextElement.FontSize="16">
+                        <TextBlock Text="{Binding NetworkGlyph}" ToolTip="{Binding NetworkToolTip}" Margin="0,0,10,0" />
+                        <TextBlock Text="{Binding VolumeGlyph}" ToolTip="{Binding VolumeToolTip}" />
+                        <TextBlock x:Name="BatteryGlyph" Text="{Binding BatteryGlyph}" ToolTip="{Binding BatteryToolTip}" Margin="10,0,0,0" Visibility="Collapsed" />
+                    </StackPanel>
+                </Button>
+
+                <Button x:Name="ClockButton" Style="{StaticResource TaskbarButtonStyle}" Padding="8,0"
+                        PreviewMouseLeftButtonDown="ClockButton_PreviewMouseLeftButtonDown" Click="ClockButton_Click">
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock x:Name="TimeText" HorizontalAlignment="Right" />
                         <TextBlock x:Name="DateText" HorizontalAlignment="Right" />
                     </StackPanel>
+                </Button>
+
+                <!-- "Show desktop" sliver at the far right edge, for this monitor -->
+                <Button x:Name="ShowDesktopButton" Width="12" Margin="4,0,0,0" ToolTip="Mostrar escritorio" Click="ShowDesktopButton_Click">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="Transparent">
+                                <Border x:Name="Line" Width="1" Height="16" HorizontalAlignment="Left" Background="{DynamicResource TaskbarForeground}" Opacity="0" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Line" Property="Opacity" Value="0.5" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
                 </Button>
             </StackPanel>
         </Grid>
