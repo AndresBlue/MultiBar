@@ -56,6 +56,9 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
 
     public bool IsPinned => _pin != null;
 
+    /// <summary>The app ID from the group key, when the app is identified by one (rather than by executable).</summary>
+    public string? KeyAppId => Key.StartsWith("aumid:", StringComparison.Ordinal) ? Key.Substring("aumid:".Length) : null;
+
     /// <summary>
     /// The app's icon (as Windows shows it), falling back to a window icon until it is resolved.
     /// </summary>
@@ -210,9 +213,10 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
         }
         else if (Windows.FirstOrDefault() is ApplicationWindow window)
         {
-            if (!string.IsNullOrEmpty(window.AppUserModelID))
+            string? appId = KeyAppId ?? window.AppUserModelID;
+            if (!string.IsNullOrEmpty(appId))
             {
-                started = AppLauncher.LaunchPath(@"shell:AppsFolder\" + window.AppUserModelID, null, hMonitor);
+                started = AppLauncher.LaunchPath(@"shell:AppsFolder\" + appId, null, hMonitor);
             }
 
             if (!started && !window.IsUWP)
@@ -251,7 +255,7 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
         }
         else if (Windows.FirstOrDefault() is ApplicationWindow window)
         {
-            aumid = window.AppUserModelID;
+            aumid = KeyAppId ?? window.AppUserModelID;
             path = window.WinFileName;
         }
         else

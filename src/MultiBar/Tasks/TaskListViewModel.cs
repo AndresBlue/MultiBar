@@ -52,7 +52,7 @@ public sealed class TaskListViewModel : IDisposable
             return;
         }
 
-        PinnedItem pin = PinResolver.FromRunningApp(window.AppUserModelID, window.WinFileName, group.AppName);
+        PinnedItem pin = PinResolver.FromRunningApp(group.KeyAppId ?? window.AppUserModelID, window.WinFileName, group.AppName);
         _pinKeys[pin] = group.Key;
         _monitorSettings.Pins.Add(pin);
         SaveAndRebuild();

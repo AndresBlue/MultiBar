@@ -28,6 +28,34 @@ public static partial class AppIdentity
     }
 
     /// <summary>
+    /// Group key for a window, based on the app ID Explorer itself uses (so process-wide AUMIDs are seen).
+    /// Implicit app IDs (a known folder + path, or a plain path) become executable keys, which is how pins of
+    /// shortcuts without an AUMID are keyed too.
+    /// </summary>
+    public static string? GetWindowGroupKey(IntPtr hwnd, string? windowAppUserModelId, string? executablePath)
+    {
+        string? appId = ApplicationResolver.GetAppIdForWindow(hwnd);
+        if (!string.IsNullOrWhiteSpace(appId))
+        {
+            string? implicitPath = TryParseKnownFolderAppId(appId, out _, out _)
+                ? ResolveKnownFolderAppId(appId)
+                : Path.IsPathFullyQualified(appId) ? appId : null;
+
+            if (implicitPath != null)
+            {
+                return GetGroupKey(null, implicitPath);
+            }
+
+            if (!TryParseKnownFolderAppId(appId, out _, out _))
+            {
+                return GetGroupKey(appId, null);
+            }
+        }
+
+        return GetGroupKey(windowAppUserModelId, executablePath);
+    }
+
+    /// <summary>
     /// Desktop apps without an explicit AUMID appear in shell:AppsFolder with an ID made of a known folder and a
     /// relative path, e.g. <c>{6D809377-6AF0-444B-8957-A3773F02200E}\Notepad++\notepad++.exe</c>.
     /// </summary>

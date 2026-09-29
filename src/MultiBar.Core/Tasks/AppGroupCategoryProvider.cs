@@ -13,7 +13,7 @@ public sealed class AppGroupCategoryProvider : ITaskCategoryProvider
     public string GetCategory(ApplicationWindow window)
     {
         // Unidentifiable windows get their own group rather than being merged together
-        return AppIdentity.GetGroupKey(window.AppUserModelID, window.WinFileName) ?? $"hwnd:{window.Handle}";
+        return AppIdentity.GetWindowGroupKey(window.Handle, window.AppUserModelID, window.WinFileName) ?? $"hwnd:{window.Handle}";
     }
 
     public void SetCategoryChangeDelegate(TaskCategoryChangeDelegate changeDelegate)

@@ -28,6 +28,30 @@ namespace MultiBar.Spikes
                     case "flyouts": Flyouts(); break;
                     case "flyouts2": FlyoutAlternatives(); break;
                     case "windows": Console.WriteLine(string.Join(Environment.NewLine, WindowProbe.ListTopLevelWindows())); break;
+                    case "resolverdebug":
+                        {
+                            Type? t = Type.GetTypeFromCLSID(new Guid("660b90c8-73a9-4b58-8cae-355b7f55341b"));
+                            object? o = t == null ? null : Activator.CreateInstance(t);
+                            Console.WriteLine($"type={t} obj={o}");
+                            IntPtr unk = System.Runtime.InteropServices.Marshal.GetIUnknownForObject(o!);
+                            foreach (string iid in new[] { "de25675a-72de-44b4-9373-05170450c140", "46a6eeff-908e-4dc6-92a6-64be9177b41c" })
+                            {
+                                Guid g = new(iid);
+                                int hr = System.Runtime.InteropServices.Marshal.QueryInterface(unk, in g, out IntPtr ppv);
+                                Console.WriteLine($"QI {iid}: hr=0x{hr:X8}");
+                                if (ppv != IntPtr.Zero) System.Runtime.InteropServices.Marshal.Release(ppv);
+                            }
+                        }
+
+                        break;
+                    case "appids":
+                        foreach (IntPtr hwnd in WindowProbe.VisibleTitledWindows())
+                        {
+                            Console.WriteLine($"{WindowProbe.Describe(hwnd)}");
+                            Console.WriteLine($"  resolver={MultiBar.Core.Tasks.ApplicationResolver.GetAppIdForWindow(hwnd)} key={MultiBar.Core.Tasks.AppIdentity.GetWindowGroupKey(hwnd, null, null)}");
+                        }
+
+                        break;
                     case "pins":
                         foreach (var pin in MultiBar.Core.Tasks.PinResolver.ReadWindowsTaskbarPins())
                         {
