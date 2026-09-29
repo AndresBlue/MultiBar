@@ -32,6 +32,16 @@
                                 </MenuItem.Icon>
                             </MenuItem>
                             <Separator />
+                            <MenuItem x:Name="PinMenuItem" Header="Anclar a la barra de tareas" Click="PinMenuItem_Click">
+                                <MenuItem.Icon>
+                                    <TextBlock Text="&#xE718;" FontFamily="{DynamicResource IconFont}" FontSize="16" />
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem x:Name="UnpinMenuItem" Header="Desanclar de la barra de tareas" Click="UnpinMenuItem_Click" Visibility="Collapsed">
+                                <MenuItem.Icon>
+                                    <TextBlock Text="&#xE77A;" FontFamily="{DynamicResource IconFont}" FontSize="16" />
+                                </MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem x:Name="CloseMenuItem" Header="Cerrar ventana" Click="CloseMenuItem_Click">
                                 <MenuItem.Icon>
                                     <TextBlock Text="&#xE711;" FontFamily="{DynamicResource IconFont}" FontSize="16" />
@@ -83,6 +93,14 @@
                 <DataTemplate.Triggers>
                     <DataTrigger Binding="{Binding IsRunning}" Value="True">
                         <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsRunning}" Value="False">
+                        <Setter TargetName="CloseMenuItem" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="PinMenuItem" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding IsPinned}" Value="True">
+                        <Setter TargetName="PinMenuItem" Property="Visibility" Value="Collapsed" />
+                        <Setter TargetName="UnpinMenuItem" Property="Visibility" Value="Visible" />
                     </DataTrigger>
 
                     <DataTrigger Binding="{Binding IsActive}" Value="True">

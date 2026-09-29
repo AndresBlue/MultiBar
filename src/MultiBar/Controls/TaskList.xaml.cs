@@ -55,7 +55,10 @@ public partial class TaskList : UserControl
 
     private void TaskButton_Click(object sender, RoutedEventArgs e)
     {
-        GroupOf(sender)?.Activate();
+        if (ViewModel != null)
+        {
+            GroupOf(sender)?.Activate(ViewModel.HMonitor);
+        }
     }
 
     private void TaskButton_PreviewMouseUp(object sender, MouseButtonEventArgs e)
@@ -63,7 +66,7 @@ public partial class TaskList : UserControl
         // Middle click opens another instance, like on the Windows taskbar
         if (e.ChangedButton == MouseButton.Middle && ViewModel != null)
         {
-            GroupOf(sender)?.LaunchNewInstance(ViewModel.HMonitor);
+            GroupOf(sender)?.Launch(ViewModel.HMonitor);
             e.Handled = true;
         }
     }
@@ -72,7 +75,23 @@ public partial class TaskList : UserControl
     {
         if (ViewModel != null)
         {
-            GroupOf(sender)?.LaunchNewInstance(ViewModel.HMonitor);
+            GroupOf(sender)?.Launch(ViewModel.HMonitor);
+        }
+    }
+
+    private void PinMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (GroupOf(sender) is TaskGroupViewModel group)
+        {
+            ViewModel?.Pin(group);
+        }
+    }
+
+    private void UnpinMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        if (GroupOf(sender) is TaskGroupViewModel group)
+        {
+            ViewModel?.Unpin(group);
         }
     }
 

@@ -45,8 +45,11 @@ public enum PinnedItemKind
     /// <summary>A .lnk shortcut or an executable path.</summary>
     Path,
 
-    /// <summary>A packaged (UWP/MSIX) app, launched by AppUserModelID.</summary>
-    PackagedApp
+    /// <summary>
+    /// An app identified by AppUserModelID (packaged apps, and Win32 apps with a Start menu shortcut),
+    /// launched through shell:AppsFolder. <see cref="PinnedItem.Path"/> keeps its executable as a fallback.
+    /// </summary>
+    AppUserModelId
 }
 
 public sealed class PinnedItem

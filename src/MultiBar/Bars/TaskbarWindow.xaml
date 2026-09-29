@@ -8,7 +8,8 @@
                      FontFamily="{DynamicResource TaskbarFont}"
                      FontSize="12">
     <!-- Transparent background so right-clicks anywhere on the bar reach the context menu -->
-    <Border Background="Transparent" BorderBrush="{DynamicResource TaskbarBorder}" BorderThickness="0,1,0,0">
+    <Border Background="Transparent" BorderBrush="{DynamicResource TaskbarBorder}" BorderThickness="0,1,0,0"
+            AllowDrop="True" DragOver="Bar_DragOver" Drop="Bar_Drop">
         <Border.ContextMenu>
             <ContextMenu>
                 <MenuItem Header="Administrador de tareas" Click="TaskManagerMenuItem_Click">
@@ -17,6 +18,11 @@
                     </MenuItem.Icon>
                 </MenuItem>
                 <Separator />
+                <MenuItem Header="Importar apps ancladas de Windows" Click="ImportPinsMenuItem_Click">
+                    <MenuItem.Icon>
+                        <TextBlock Text="&#xE8B5;" FontFamily="{DynamicResource IconFont}" FontSize="16" />
+                    </MenuItem.Icon>
+                </MenuItem>
                 <MenuItem Header="Configuración de MultiBar" Click="SettingsMenuItem_Click">
                     <MenuItem.Icon>
                         <TextBlock Text="&#xE713;" FontFamily="{DynamicResource IconFont}" FontSize="16" />

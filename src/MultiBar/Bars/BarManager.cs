@@ -8,6 +8,7 @@ using ManagedShell.AppBar;
 using ManagedShell.Common.Logging;
 using MultiBar.Core.Monitors;
 using MultiBar.Core.Settings;
+using MultiBar.Tasks;
 using MultiBar.Theming;
 using Screen = System.Windows.Forms.Screen;
 
@@ -27,6 +28,7 @@ public sealed class BarManager : IDisposable
     private readonly DispatcherTimer _displayChangeDebounce;
     private ShellEventsWindow? _events;
     private TrayHostController? _trayHost;
+    private LaunchTracker? _launchTracker;
     private readonly ManagedShell.Common.Helpers.AppVisibilityHelper _appVisibility = new(true);
     private List<ScreenState> _screenState = new();
 
@@ -55,6 +57,11 @@ public sealed class BarManager : IDisposable
 
     public IReadOnlyList<TaskbarWindow> Bars => _bars;
 
+    /// <summary>Keeps apps launched from a bar on that bar's monitor.</summary>
+    public LaunchTracker? LaunchTracker => _launchTracker;
+
+    public void SaveSettings() => _settingsStore.Save(_settings);
+
     /// <summary>Whether the Windows Start menu is open right now.</summary>
     public bool IsStartMenuOpen => _appVisibility.IsLauncherVisible();
 
@@ -71,6 +78,8 @@ public sealed class BarManager : IDisposable
             _trayHost = new TrayHostController(_shellManager.NotificationArea);
             _trayHost.MirrorExplorerTaskbar();
         }
+
+        _launchTracker = new LaunchTracker(_shellManager.Tasks);
 
         // IAppVisibility may call back on another thread
         Dispatcher uiDispatcher = Dispatcher.CurrentDispatcher;
@@ -124,7 +133,7 @@ public sealed class BarManager : IDisposable
             }
 
             ShellLogger.Info($"BarManager: Opening bar on {screen.DeviceName} ({descriptor?.FriendlyName}, key {key})");
-            var bar = new TaskbarWindow(_shellManager, screen, key, this);
+            var bar = new TaskbarWindow(_shellManager, screen, key, monitorSettings, this);
             bar.Show();
             _bars.Add(bar);
         }
@@ -195,6 +204,7 @@ public sealed class BarManager : IDisposable
         CloseBars();
         _events?.Dispose();
         _trayHost?.Dispose();
+        _launchTracker?.Dispose();
         _appVisibility.Dispose();
     }
 

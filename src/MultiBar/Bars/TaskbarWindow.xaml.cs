@@ -6,6 +6,7 @@ using System.Windows.Threading;
 using ManagedShell;
 using ManagedShell.AppBar;
 using MultiBar.Core.Services;
+using MultiBar.Core.Settings;
 using MultiBar.Tasks;
 
 namespace MultiBar.Bars;
@@ -25,7 +26,7 @@ public partial class TaskbarWindow : AppBarWindow
     private bool _startWasOpen;
     private bool _openedStart;
 
-    public TaskbarWindow(ShellManager shellManager, AppBarScreen screen, string monitorKey, BarManager barManager)
+    public TaskbarWindow(ShellManager shellManager, AppBarScreen screen, string monitorKey, MonitorSettings monitorSettings, BarManager barManager)
         : base(shellManager.AppBarManager, shellManager.ExplorerHelper, shellManager.FullScreenHelper,
             screen, AppBarEdge.Bottom, AppBarMode.Normal, BarHeight)
     {
@@ -44,7 +45,7 @@ public partial class TaskbarWindow : AppBarWindow
         Width = screen.Bounds.Width / systemScale;
         Height = BarHeight;
 
-        _taskList = new TaskListViewModel(shellManager.Tasks, screen.HMonitor);
+        _taskList = new TaskListViewModel(shellManager.Tasks, screen.HMonitor, monitorSettings, barManager.SaveSettings, barManager.LaunchTracker);
         TaskListControl.DataContext = _taskList;
 
         _barManager.StartMenuVisibilityChanged += BarManager_StartMenuVisibilityChanged;
@@ -96,6 +97,26 @@ public partial class TaskbarWindow : AppBarWindow
         if (!visible)
         {
             _openedStart = false;
+        }
+    }
+
+    private void ImportPinsMenuItem_Click(object sender, RoutedEventArgs e)
+    {
+        _taskList.ImportWindowsPins();
+    }
+
+    private void Bar_DragOver(object sender, DragEventArgs e)
+    {
+        // Shortcuts and programs dropped on the bar get pinned to it
+        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Link : DragDropEffects.None;
+        e.Handled = true;
+    }
+
+    private void Bar_Drop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
+        {
+            _taskList.PinFiles(files);
         }
     }
 

@@ -31,7 +31,7 @@ public sealed class SettingsTests : IDisposable
             Pins =
             {
                 new PinnedItem { Kind = PinnedItemKind.Path, Path = @"C:\apps\a.lnk", DisplayName = "A" },
-                new PinnedItem { Kind = PinnedItemKind.PackagedApp, AppUserModelId = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App" }
+                new PinnedItem { Kind = PinnedItemKind.AppUserModelId, AppUserModelId = "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App" }
             }
         };
 
@@ -44,7 +44,7 @@ public sealed class SettingsTests : IDisposable
         // Keys are case-insensitive after loading
         MonitorSettings monitor = loaded.Monitors["key-a"];
         Assert.Equal(2, monitor.Pins.Count);
-        Assert.Equal(PinnedItemKind.PackagedApp, monitor.Pins[1].Kind);
+        Assert.Equal(PinnedItemKind.AppUserModelId, monitor.Pins[1].Kind);
         Assert.False(File.Exists(SettingsPath + ".tmp"));
     }
 

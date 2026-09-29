@@ -28,6 +28,13 @@ namespace MultiBar.Spikes
                     case "flyouts": Flyouts(); break;
                     case "flyouts2": FlyoutAlternatives(); break;
                     case "windows": Console.WriteLine(string.Join(Environment.NewLine, WindowProbe.ListTopLevelWindows())); break;
+                    case "pins":
+                        foreach (var pin in MultiBar.Core.Tasks.PinResolver.ReadWindowsTaskbarPins())
+                        {
+                            Console.WriteLine($"{pin.DisplayName}: {MultiBar.Core.Tasks.PinResolver.GetGroupKey(pin)}");
+                        }
+
+                        break;
                     case "trayuia": Console.WriteLine(string.Join(Environment.NewLine, ExplorerTrayProbe.ListIcons())); break;
                     case "shell": Shell(args.Length > 1 && int.TryParse(args[1], out int s) ? s : 20); break;
                     default:

@@ -2,19 +2,26 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Media;
+using System.Windows.Threading;
 using ManagedShell.Interop;
 using ManagedShell.WindowsTasks;
-using System.Windows.Threading;
 using MultiBar.Core.Services;
+using MultiBar.Core.Settings;
 using MultiBar.Core.Tasks;
 
 namespace MultiBar.Tasks;
 
 /// <summary>
-/// One taskbar button: every window of one app on one monitor, combined like Windows 11 does by default.
+/// One taskbar button: a pinned app and/or every window of one app on one monitor, combined like
+/// Windows 11 does by default.
 /// </summary>
 public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
 {
+    private ImageSource? _appIcon;
+    private bool _appIconRequested;
+    private PinnedItem? _pin;
+    private ApplicationWindow? _activeAtPress;
+
     public TaskGroupViewModel(string key)
     {
         Key = key;
@@ -22,10 +29,32 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    /// <summary>Group key from <see cref="MultiBar.Core.Tasks.AppIdentity"/>.</summary>
+    /// <summary>Raised when this button starts the app, so its first window can be kept on this bar's monitor.</summary>
+    public event EventHandler<IntPtr>? Launched;
+
+    /// <summary>Group key from <see cref="AppIdentity"/>.</summary>
     public string Key { get; }
 
     public ObservableCollection<ApplicationWindow> Windows { get; } = new();
+
+    /// <summary>The pin behind this button on this bar, if it is pinned.</summary>
+    public PinnedItem? Pin
+    {
+        get => _pin;
+        set
+        {
+            if (_pin == value)
+            {
+                return;
+            }
+
+            _pin = value;
+            RequestAppIcon();
+            RaiseAll();
+        }
+    }
+
+    public bool IsPinned => _pin != null;
 
     /// <summary>
     /// The app's icon (as Windows shows it), falling back to a window icon until it is resolved.
@@ -38,9 +67,6 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public Func<NativeMethods.ShortRect?>? ButtonRectProvider { get; set; }
 
-    private ImageSource? _appIcon;
-    private bool _appIconRequested;
-
     public ImageSource? OverlayIcon => Windows.Select(w => w.OverlayIcon).FirstOrDefault(i => i != null);
 
     public string AppName
@@ -50,11 +76,16 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
             ApplicationWindow? first = Windows.FirstOrDefault();
             if (first == null)
             {
-                return string.Empty;
+                return _pin?.DisplayName ?? string.Empty;
             }
 
             string description = first.WinFileDescription;
-            return string.IsNullOrWhiteSpace(description) ? first.Title : description;
+            if (!string.IsNullOrWhiteSpace(description))
+            {
+                return description;
+            }
+
+            return _pin?.DisplayName ?? first.Title;
         }
     }
 
@@ -92,10 +123,13 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
     /// </summary>
     public void SetWindows(IReadOnlyList<ApplicationWindow> windows)
     {
+        bool changed = false;
+
         foreach (ApplicationWindow removed in Windows.Except(windows).ToList())
         {
             Detach(removed);
             Windows.Remove(removed);
+            changed = true;
         }
 
         foreach (ApplicationWindow added in windows.Except(Windows).ToList())
@@ -103,47 +137,14 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
             added.PropertyChanged += Window_PropertyChanged;
             added.GetButtonRect += Window_GetButtonRect;
             Windows.Add(added);
+            changed = true;
         }
 
-        RequestAppIcon();
-        RaiseAll();
-    }
-
-    private void RequestAppIcon()
-    {
-        ApplicationWindow? window = Windows.FirstOrDefault();
-        if (_appIconRequested || window == null)
+        if (changed)
         {
-            return;
+            RequestAppIcon();
+            RaiseAll();
         }
-
-        _appIconRequested = true;
-        Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
-        AppIconResolver.GetIconAsync(Key, window.AppUserModelID, window.WinFileName).ContinueWith(task =>
-        {
-            if (task.Status == TaskStatus.RanToCompletion && task.Result != null)
-            {
-                dispatcher.BeginInvoke(() =>
-                {
-                    _appIcon = task.Result;
-                    OnPropertyChanged(nameof(Icon));
-                });
-            }
-        }, TaskScheduler.Default);
-    }
-
-    private void Window_GetButtonRect(ref NativeMethods.ShortRect rect)
-    {
-        if (ButtonRectProvider?.Invoke() is NativeMethods.ShortRect buttonRect)
-        {
-            rect = buttonRect;
-        }
-    }
-
-    private void Detach(ApplicationWindow window)
-    {
-        window.PropertyChanged -= Window_PropertyChanged;
-        window.GetButtonRect -= Window_GetButtonRect;
     }
 
     /// <summary>
@@ -155,18 +156,17 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
         _activeAtPress = Windows.FirstOrDefault(w => w.State == ApplicationWindow.WindowState.Active);
     }
 
-    private ApplicationWindow? _activeAtPress;
-
     /// <summary>
-    /// Click on the button: toggle a single window, or cycle through several.
+    /// Click on the button: start a pinned app, toggle a single window, or cycle through several.
     /// </summary>
-    public void Activate()
+    public void Activate(IntPtr hMonitor)
     {
         ApplicationWindow? activeAtPress = _activeAtPress;
         _activeAtPress = null;
 
         if (Windows.Count == 0)
         {
+            Launch(hMonitor);
             return;
         }
 
@@ -191,23 +191,39 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>
-    /// Middle click or "open new window": start another instance of the app.
+    /// Starts the app (pinned, or another instance of a running one) on <paramref name="hMonitor"/>.
     /// </summary>
-    public void LaunchNewInstance(IntPtr hMonitor)
+    public void Launch(IntPtr hMonitor)
     {
-        ApplicationWindow? window = Windows.FirstOrDefault();
-        if (window == null)
+        bool started = false;
+
+        if (_pin != null)
         {
-            return;
+            string? target = PinResolver.GetLaunchTarget(_pin);
+            started = target != null && AppLauncher.LaunchPath(target, _pin.Arguments, hMonitor);
+
+            // An AUMID without a Start menu entry can't be launched through AppsFolder; fall back to the exe
+            if (!started && _pin.Kind == PinnedItemKind.AppUserModelId && !string.IsNullOrEmpty(_pin.Path))
+            {
+                started = AppLauncher.LaunchPath(_pin.Path, _pin.Arguments, hMonitor);
+            }
+        }
+        else if (Windows.FirstOrDefault() is ApplicationWindow window)
+        {
+            if (!string.IsNullOrEmpty(window.AppUserModelID))
+            {
+                started = AppLauncher.LaunchPath(@"shell:AppsFolder\" + window.AppUserModelID, null, hMonitor);
+            }
+
+            if (!started && !window.IsUWP)
+            {
+                started = AppLauncher.LaunchPath(window.WinFileName, null, hMonitor);
+            }
         }
 
-        if (window.IsUWP && !string.IsNullOrEmpty(window.AppUserModelID))
+        if (started)
         {
-            AppLauncher.LaunchPackagedApp(window.AppUserModelID);
-        }
-        else
-        {
-            AppLauncher.LaunchPath(window.WinFileName, null, hMonitor);
+            Launched?.Invoke(this, hMonitor);
         }
     }
 
@@ -217,6 +233,59 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
         {
             window.Close();
         }
+    }
+
+    private void RequestAppIcon()
+    {
+        if (_appIconRequested)
+        {
+            return;
+        }
+
+        string? aumid;
+        string? path;
+        if (_pin != null)
+        {
+            aumid = _pin.Kind == PinnedItemKind.AppUserModelId ? _pin.AppUserModelId : null;
+            path = _pin.Path;
+        }
+        else if (Windows.FirstOrDefault() is ApplicationWindow window)
+        {
+            aumid = window.AppUserModelID;
+            path = window.WinFileName;
+        }
+        else
+        {
+            return;
+        }
+
+        _appIconRequested = true;
+        Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+        AppIconResolver.GetIconAsync(Key, aumid, path).ContinueWith(task =>
+        {
+            if (task.Status == TaskStatus.RanToCompletion && task.Result != null)
+            {
+                dispatcher.BeginInvoke(() =>
+                {
+                    _appIcon = task.Result;
+                    OnPropertyChanged(nameof(Icon));
+                });
+            }
+        }, TaskScheduler.Default);
+    }
+
+    private void Window_GetButtonRect(ref NativeMethods.ShortRect rect)
+    {
+        if (ButtonRectProvider?.Invoke() is NativeMethods.ShortRect buttonRect)
+        {
+            rect = buttonRect;
+        }
+    }
+
+    private void Detach(ApplicationWindow window)
+    {
+        window.PropertyChanged -= Window_PropertyChanged;
+        window.GetButtonRect -= Window_GetButtonRect;
     }
 
     private void Window_PropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -263,5 +332,6 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
 
         Windows.Clear();
         ButtonRectProvider = null;
+        Launched = null;
     }
 }
