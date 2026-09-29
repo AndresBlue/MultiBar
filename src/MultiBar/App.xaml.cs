@@ -13,6 +13,7 @@ namespace MultiBar;
 public partial class App : Application
 {
     private const string InstanceMutexName = @"Local\MultiBar.SingleInstance";
+    private const string ExitEventName = @"Local\MultiBar.Exit";
 
     private Mutex? _instanceMutex;
     private bool _ownsInstanceMutex;
@@ -29,9 +30,25 @@ public partial class App : Application
         _instanceMutex = new Mutex(true, InstanceMutexName, out _ownsInstanceMutex);
         if (!_ownsInstanceMutex)
         {
+            // "MultiBar.exe --exit" asks the running instance to close cleanly
+            if (e.Args.Contains("--exit") && EventWaitHandle.TryOpenExisting(ExitEventName, out EventWaitHandle? exitEvent))
+            {
+                exitEvent.Set();
+                exitEvent.Dispose();
+            }
+
             Shutdown();
             return;
         }
+
+        if (e.Args.Contains("--exit"))
+        {
+            // Nothing running to close
+            Shutdown();
+            return;
+        }
+
+        ListenForExitRequest();
 
         AppLogging.Start(debug: e.Args.Contains("--debug"));
         DispatcherUnhandledException += OnDispatcherUnhandledException;
@@ -135,6 +152,16 @@ public partial class App : Application
         _settings.OriginalMultiMonitorTaskbar = null;
         _settingsStore.Save(_settings);
         ExplorerProcess.Restart();
+    }
+
+    private void ListenForExitRequest()
+    {
+        var exitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ExitEventName);
+        ThreadPool.RegisterWaitForSingleObject(exitEvent, (_, _) =>
+        {
+            ShellLogger.Info("App: Exit requested by another process");
+            Dispatcher.BeginInvoke(Shutdown);
+        }, null, Timeout.Infinite, executeOnlyOnce: true);
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

@@ -26,6 +26,7 @@ public sealed class BarManager : IDisposable
     private readonly List<TaskbarWindow> _bars = new();
     private readonly DispatcherTimer _displayChangeDebounce;
     private ShellEventsWindow? _events;
+    private TrayHostController? _trayHost;
     private List<ScreenState> _screenState = new();
 
     public BarManager(ShellManager shellManager, AppSettings settings, SettingsStore settingsStore, ThemeService themeService)
@@ -50,8 +51,17 @@ public sealed class BarManager : IDisposable
 
     public IReadOnlyList<TaskbarWindow> Bars => _bars;
 
+    /// <summary>Positions the hidden Shell_TrayWnd; null when the tray service is unavailable.</summary>
+    public TrayHostController? TrayHost => _trayHost;
+
     public void Open()
     {
+        if (_shellManager.NotificationArea != null)
+        {
+            _trayHost = new TrayHostController(_shellManager.NotificationArea);
+            _trayHost.MirrorExplorerTaskbar();
+        }
+
         _events = new ShellEventsWindow();
         _events.DisplaysChanged += (_, _) =>
         {
@@ -128,6 +138,7 @@ public sealed class BarManager : IDisposable
             Reopen();
             _shellManager.Tasks.Dispose();
             _shellManager.Tasks.Initialize(true);
+            _trayHost?.MirrorExplorerTaskbar();
         }
         catch (Exception ex)
         {
@@ -167,6 +178,7 @@ public sealed class BarManager : IDisposable
         _displayChangeDebounce.Stop();
         CloseBars();
         _events?.Dispose();
+        _trayHost?.Dispose();
     }
 
     private sealed record ScreenState(string DeviceName, System.Drawing.Rectangle Bounds, bool Primary, IntPtr HMonitor, uint Dpi);

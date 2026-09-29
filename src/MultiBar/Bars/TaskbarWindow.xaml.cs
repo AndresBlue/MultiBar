@@ -59,6 +59,8 @@ public partial class TaskbarWindow : AppBarWindow
 
     private void StartButton_Click(object sender, RoutedEventArgs e)
     {
+        // Start positions itself against the Shell_TrayWnd it finds first (ours), so put that on this bar
+        _barManager.TrayHost?.HostOn(Handle, TimeSpan.FromSeconds(1.5));
         StartMenuLauncher.ShowStartMenu(Screen.HMonitor);
     }
 
