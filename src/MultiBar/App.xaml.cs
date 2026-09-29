@@ -58,6 +58,13 @@ public partial class App : Application
 
         AppLogging.Start(debug: e.Args.Contains("--debug"));
         DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+            ShellLogger.Error($"App: Fatal unhandled exception (terminating: {args.IsTerminating})", args.ExceptionObject as Exception);
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            ShellLogger.Error("App: Unobserved task exception", args.Exception);
+            args.SetObserved();
+        };
         _settings = _settingsStore.Load();
 
         if (e.Args.Contains("--restore"))

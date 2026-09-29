@@ -38,7 +38,8 @@
 
             <!-- Center group: Start, then pinned and running apps (Windows 11 default alignment) -->
             <StackPanel x:Name="CenterGroup" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Stretch">
-                <Button x:Name="StartButton" Style="{StaticResource TaskbarButtonStyle}" ToolTip="Inicio" Click="StartButton_Click">
+                <Button x:Name="StartButton" Style="{StaticResource TaskbarButtonStyle}" ToolTip="Inicio"
+                        PreviewMouseLeftButtonDown="StartButton_PreviewMouseLeftButtonDown" Click="StartButton_Click">
                     <!-- Windows 11 logo: four squares -->
                     <Canvas Width="20" Height="20">
                         <Canvas.Resources>

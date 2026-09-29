@@ -147,10 +147,24 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>
+    /// Remembers which window was active when the mouse went down. Clicking the bar can take the focus away
+    /// before the click completes, so <see cref="Activate"/> uses this instead of the current state.
+    /// </summary>
+    public void RecordPressState()
+    {
+        _activeAtPress = Windows.FirstOrDefault(w => w.State == ApplicationWindow.WindowState.Active);
+    }
+
+    private ApplicationWindow? _activeAtPress;
+
+    /// <summary>
     /// Click on the button: toggle a single window, or cycle through several.
     /// </summary>
     public void Activate()
     {
+        ApplicationWindow? activeAtPress = _activeAtPress;
+        _activeAtPress = null;
+
         if (Windows.Count == 0)
         {
             return;
@@ -159,7 +173,7 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
         if (Windows.Count == 1)
         {
             ApplicationWindow window = Windows[0];
-            if (window.State == ApplicationWindow.WindowState.Active && window.CanMinimize)
+            if (window == activeAtPress && window.CanMinimize)
             {
                 window.Minimize();
             }
@@ -171,7 +185,8 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
             return;
         }
 
-        int active = Windows.IndexOf(Windows.FirstOrDefault(w => w.State == ApplicationWindow.WindowState.Active)!);
+        // Several windows: bring up the one after the active one, or the first if none was active
+        int active = activeAtPress == null ? -1 : Windows.IndexOf(activeAtPress);
         Windows[(active + 1) % Windows.Count].BringToFront();
     }
 

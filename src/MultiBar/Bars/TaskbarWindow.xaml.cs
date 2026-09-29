@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Threading;
 using ManagedShell;
 using ManagedShell.AppBar;
@@ -21,6 +22,8 @@ public partial class TaskbarWindow : AppBarWindow
     private readonly BarManager _barManager;
     private readonly DispatcherTimer _clockTimer = new();
     private readonly TaskListViewModel _taskList;
+    private bool _startWasOpen;
+    private bool _openedStart;
 
     public TaskbarWindow(ShellManager shellManager, AppBarScreen screen, string monitorKey, BarManager barManager)
         : base(shellManager.AppBarManager, shellManager.ExplorerHelper, shellManager.FullScreenHelper,
@@ -44,6 +47,8 @@ public partial class TaskbarWindow : AppBarWindow
         _taskList = new TaskListViewModel(shellManager.Tasks, screen.HMonitor);
         TaskListControl.DataContext = _taskList;
 
+        _barManager.StartMenuVisibilityChanged += BarManager_StartMenuVisibilityChanged;
+
         _clockTimer.Tick += (_, _) => UpdateClock();
         UpdateClock();
     }
@@ -62,11 +67,36 @@ public partial class TaskbarWindow : AppBarWindow
         _clockTimer.Start();
     }
 
+    private void StartButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        // Clicking the bar can already close Start before Click fires, so decide here whether this click closes it
+        _startWasOpen = _barManager.IsStartMenuOpen;
+    }
+
     private void StartButton_Click(object sender, RoutedEventArgs e)
     {
+        if (_startWasOpen)
+        {
+            // Second click closes Start, like Windows' Start button
+            _startWasOpen = false;
+            StartMenuLauncher.Dismiss();
+            return;
+        }
+
         // Start positions itself against the Shell_TrayWnd it finds first (ours), so put that on this bar
         _barManager.TrayHost?.HostOn(Handle, TimeSpan.FromSeconds(1.5));
+        _openedStart = true;
         StartMenuLauncher.ShowStartMenu(Screen.HMonitor);
+    }
+
+    private void BarManager_StartMenuVisibilityChanged(object? sender, bool visible)
+    {
+        // Highlight Start on the bar that opened it, like Windows does
+        StartButton.Background = visible && _openedStart ? (System.Windows.Media.Brush)FindResource("TaskbarButtonHover") : System.Windows.Media.Brushes.Transparent;
+        if (!visible)
+        {
+            _openedStart = false;
+        }
     }
 
     private void TaskManagerMenuItem_Click(object sender, RoutedEventArgs e)
@@ -86,6 +116,7 @@ public partial class TaskbarWindow : AppBarWindow
 
     protected override void CustomClosing()
     {
+        _barManager.StartMenuVisibilityChanged -= BarManager_StartMenuVisibilityChanged;
         _clockTimer.Stop();
         _taskList.Dispose();
     }

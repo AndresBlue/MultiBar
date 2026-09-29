@@ -48,6 +48,11 @@ public partial class TaskList : UserControl
         return new NativeMethods.ShortRect((short)topLeft.X, (short)topLeft.Y, (short)bottomRight.X, (short)bottomRight.Y);
     }
 
+    private void TaskButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        GroupOf(sender)?.RecordPressState();
+    }
+
     private void TaskButton_Click(object sender, RoutedEventArgs e)
     {
         GroupOf(sender)?.Activate();

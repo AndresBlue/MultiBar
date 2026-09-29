@@ -12,7 +12,7 @@ namespace ManagedShell.Common.SupportingClasses
 
         public AppVisibilityEvents() { }
 
-        public long AppVisibilityOnMonitorChanged([In] IntPtr hMonitor, [In] MONITOR_APP_VISIBILITY previousMode, [In] MONITOR_APP_VISIBILITY currentMode)
+        public int AppVisibilityOnMonitorChanged([In] IntPtr hMonitor, [In] MONITOR_APP_VISIBILITY previousMode, [In] MONITOR_APP_VISIBILITY currentMode)
         {
             AppVisibilityEventArgs args = new AppVisibilityEventArgs
             {
@@ -21,18 +21,34 @@ namespace ManagedShell.Common.SupportingClasses
                 CurrentMode = currentMode
             };
 
-            AppVisibilityChanged?.Invoke(this, args);
+            try
+            {
+                AppVisibilityChanged?.Invoke(this, args);
+            }
+            catch (Exception e)
+            {
+                Logging.ShellLogger.Error("AppVisibilityEvents: Error in AppVisibilityChanged handler", e);
+            }
+
             return 0;
         }
 
-        public long LauncherVisibilityChange([In] bool currentVisibleState)
+        public int LauncherVisibilityChange([In] bool currentVisibleState)
         {
             LauncherVisibilityEventArgs args = new LauncherVisibilityEventArgs
             {
                 Visible = currentVisibleState
             };
 
-            LauncherVisibilityChanged?.Invoke(this, args);
+            try
+            {
+                LauncherVisibilityChanged?.Invoke(this, args);
+            }
+            catch (Exception e)
+            {
+                Logging.ShellLogger.Error("AppVisibilityEvents: Error in LauncherVisibilityChanged handler", e);
+            }
+
             return 0;
         }
     }

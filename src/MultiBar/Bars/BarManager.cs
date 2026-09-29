@@ -27,6 +27,7 @@ public sealed class BarManager : IDisposable
     private readonly DispatcherTimer _displayChangeDebounce;
     private ShellEventsWindow? _events;
     private TrayHostController? _trayHost;
+    private readonly ManagedShell.Common.Helpers.AppVisibilityHelper _appVisibility = new(true);
     private List<ScreenState> _screenState = new();
 
     public BarManager(ShellManager shellManager, AppSettings settings, SettingsStore settingsStore, ThemeService themeService)
@@ -54,6 +55,12 @@ public sealed class BarManager : IDisposable
 
     public IReadOnlyList<TaskbarWindow> Bars => _bars;
 
+    /// <summary>Whether the Windows Start menu is open right now.</summary>
+    public bool IsStartMenuOpen => _appVisibility.IsLauncherVisible();
+
+    /// <summary>Raised on the UI thread when Start opens or closes.</summary>
+    public event EventHandler<bool>? StartMenuVisibilityChanged;
+
     /// <summary>Positions the hidden Shell_TrayWnd; null when the tray service is unavailable.</summary>
     public TrayHostController? TrayHost => _trayHost;
 
@@ -64,6 +71,11 @@ public sealed class BarManager : IDisposable
             _trayHost = new TrayHostController(_shellManager.NotificationArea);
             _trayHost.MirrorExplorerTaskbar();
         }
+
+        // IAppVisibility may call back on another thread
+        Dispatcher uiDispatcher = Dispatcher.CurrentDispatcher;
+        _appVisibility.LauncherVisibilityChanged += (_, e) =>
+            uiDispatcher.BeginInvoke(() => StartMenuVisibilityChanged?.Invoke(this, e.Visible));
 
         _events = new ShellEventsWindow();
         _events.DisplaysChanged += (_, _) =>
@@ -183,6 +195,7 @@ public sealed class BarManager : IDisposable
         CloseBars();
         _events?.Dispose();
         _trayHost?.Dispose();
+        _appVisibility.Dispose();
     }
 
     private sealed record ScreenState(string DeviceName, System.Drawing.Rectangle Bounds, bool Primary, IntPtr HMonitor, uint Dpi);
