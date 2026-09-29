@@ -94,7 +94,8 @@ namespace ManagedShell.WindowsTray
             // if we are above another tray, we will receive messages
             if (HwndTray != IntPtr.Zero)
             {
-                SetWindowsTrayBottommost();
+                // When coexisting, Explorer's taskbar stays visible, so it must keep its topmost status
+                if (!EnvironmentHelper.CoexistWithExplorer) SetWindowsTrayBottommost();
                 MakeTrayTopmost();
                 trayMonitor.Start();
             }
@@ -147,7 +148,8 @@ namespace ManagedShell.WindowsTray
             trayMonitor.Stop();
             DestroyWindows();
 
-            if (!EnvironmentHelper.IsAppRunningAsShell)
+            // When coexisting, Explorer already received every notify icon message, so there is nothing to hand back
+            if (!EnvironmentHelper.IsAppRunningAsShell && !EnvironmentHelper.CoexistWithExplorer)
                 SendTaskbarCreated();
         }
 
@@ -206,7 +208,16 @@ namespace ManagedShell.WindowsTray
                                     typeof(SHELLTRAYDATA));
                             if (trayDelegate != null)
                             {
-                                if (trayDelegate(trayData.dwMessage, new SafeNotifyIconData(trayData.nid)))
+                                bool accepted = trayDelegate(trayData.dwMessage, new SafeNotifyIconData(trayData.nid));
+
+                                if (EnvironmentHelper.CoexistWithExplorer)
+                                {
+                                    // Explorer's tray must see every message too; succeed if either of us accepted it
+                                    IntPtr explorerResult = ForwardMsg(hWnd, msg, wParam, lParam);
+                                    return accepted ? (IntPtr)1 : explorerResult;
+                                }
+
+                                if (accepted)
                                 {
                                     return (IntPtr)1;
                                 }
@@ -225,8 +236,16 @@ namespace ManagedShell.WindowsTray
 
                             if (iconDataDelegate != null)
                             {
-                                return iconDataDelegate(iconData.dwMessage, iconData.hWnd, iconData.uID,
+                                IntPtr rectResult = iconDataDelegate(iconData.dwMessage, iconData.hWnd, iconData.uID,
                                     iconData.guidItem);
+
+                                // When coexisting, an empty result means Explorer's copy of the icon should answer
+                                if (rectResult != IntPtr.Zero || !EnvironmentHelper.CoexistWithExplorer)
+                                {
+                                    return rectResult;
+                                }
+
+                                break;
                             }
 
                             ShellLogger.Info("TrayService: IconDataDelegate is null");

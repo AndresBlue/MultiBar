@@ -36,6 +36,7 @@ namespace ManagedShell
         public ShellManager(ShellConfig config)
         {
             EnvironmentHelper.EnableWin11DpiWorkaround = config.EnableWin11DpiWorkaround;
+            EnvironmentHelper.CoexistWithExplorer = config.CoexistWithExplorer && !EnvironmentHelper.IsAppRunningAsShell;
 
             if (config.EnableTrayService)
             {

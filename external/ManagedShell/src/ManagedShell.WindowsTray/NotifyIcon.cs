@@ -381,8 +381,15 @@ namespace ManagedShell.WindowsTray
         private DateTime _lastMClick = DateTime.Now;
         private DateTime _lastRClick = DateTime.Now;
 
+        /// <summary>
+        /// Environment.TickCount of the last mouse interaction with this icon in ManagedShell's UI.
+        /// When coexisting with Explorer, this decides whether icon rect queries are answered by us or Explorer.
+        /// </summary>
+        internal int LastInteractionTick { get; private set; }
+
         public void IconMouseEnter(uint mouse)
         {
+            LastInteractionTick = Environment.TickCount;
             if (RemoveIfInvalid()) return;
 
             SendMessage((uint)WM.MOUSEHOVER, mouse);
@@ -401,6 +408,7 @@ namespace ManagedShell.WindowsTray
 
         public void IconMouseMove(uint mouse)
         {
+            LastInteractionTick = Environment.TickCount;
             if (RemoveIfInvalid()) return;
 
             SendMessage((uint)WM.MOUSEMOVE, mouse);
@@ -408,6 +416,8 @@ namespace ManagedShell.WindowsTray
 
         public void IconMouseDown(MouseButton button, uint mouse, int doubleClickTime)
         {
+            LastInteractionTick = Environment.TickCount;
+
             // allow notify icon to focus so that menus go away after clicking outside
             GetWindowThreadProcessId(HWnd, out uint procId);
             AllowSetForegroundWindow(procId);
@@ -465,6 +475,8 @@ namespace ManagedShell.WindowsTray
 
         public void IconMouseUp(MouseButton button, uint mouse, int doubleClickTime)
         {
+            LastInteractionTick = Environment.TickCount;
+
             ShellLogger.Debug($"NotifyIcon: {button} mouse button clicked: {Title}");
 
             if (button == MouseButton.Left)

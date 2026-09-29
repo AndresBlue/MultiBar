@@ -39,6 +39,12 @@ namespace ManagedShell.AppBar
 
         private IntPtr appBarMessageDelegate(APPBARMSGDATAV3 amd, ref bool handled)
         {
+            if (EnvironmentHelper.CoexistWithExplorer)
+            {
+                // Explorer's taskbar is still the system taskbar, so it answers every AppBar message
+                return appBarMessage_ForwardToExplorer(amd, ref handled);
+            }
+
             // only handle certain messages, send other AppBar messages to default handler
             switch ((ABMsg)amd.dwMessage)
             {
@@ -79,16 +85,21 @@ namespace ManagedShell.AppBar
 
         private IntPtr appBarMessage_QuerySetPos(APPBARMSGDATAV3 amd, ref bool handled)
         {
-            // These two messages use shared memory, and forwarding over the message as-is doesn't
-            // seem to allow Explorer to access the shared memory. Here we grab the existing (old)
-            // shared memory and allocate it into new shared memory, then update AppBarMessageData
-            // and forward it on to Explorer.
-
             if (EnvironmentHelper.IsAppRunningAsShell)
             {
                 // some day we will manage AppBars if we are shell, but today is not that day.
                 return IntPtr.Zero;
             }
+
+            return appBarMessage_ForwardToExplorer(amd, ref handled);
+        }
+
+        private IntPtr appBarMessage_ForwardToExplorer(APPBARMSGDATAV3 amd, ref bool handled)
+        {
+            // AppBar messages use shared memory, and forwarding over the message as-is doesn't
+            // seem to allow Explorer to access the shared memory. Here we grab the existing (old)
+            // shared memory and allocate it into new shared memory, then update AppBarMessageData
+            // and forward it on to Explorer.
 
             // Get Explorer tray handle and PID
             IntPtr ignoreHwnd = IntPtr.Zero;
@@ -100,59 +111,80 @@ namespace ManagedShell.AppBar
             }
             explorerTray = WindowHelper.FindWindowsTray(ignoreHwnd);
 
+            if (explorerTray == IntPtr.Zero)
+            {
+                // No Explorer tray (e.g. Explorer is restarting); let the caller fall back
+                return IntPtr.Zero;
+            }
+
             GetWindowThreadProcessId(explorerTray, out uint explorerPid);
 
             // recreate shared memory so that Explorer gets access to it
             IntPtr hSharedOld = SHLockShared((IntPtr)amd.hSharedMemory, (uint)amd.dwSourceProcessId);
-            IntPtr hSharedNew = SHAllocShared(IntPtr.Zero, (uint)Marshal.SizeOf(typeof(APPBARDATAV2)), explorerPid);
-
-            // Copy the data from the old shared memory into the new
-            IntPtr hSharedData = SHLockShared(hSharedNew, explorerPid);
-            if (hSharedData == IntPtr.Zero)
+            if (hSharedOld == IntPtr.Zero)
             {
-                // Failed, bail out bail out!
-                SHFreeShared(hSharedNew, explorerPid);
                 return IntPtr.Zero;
             }
 
-            APPBARDATAV2 abdOld = (APPBARDATAV2)Marshal.PtrToStructure(hSharedOld, typeof(APPBARDATAV2));
-            Marshal.StructureToPtr(abdOld, hSharedData, false);
-            SHUnlockShared(hSharedData);
+            IntPtr hSharedNew = IntPtr.Zero;
+            IntPtr hAmd = IntPtr.Zero;
+            IntPtr hCopyData = IntPtr.Zero;
 
-            // Update AppBarMessageData with the new shared memory handle and PID
-            amd.hSharedMemory = (long)hSharedNew;
-            amd.dwSourceProcessId = (int)explorerPid;
-
-            // Prepare structs to send onward
-            IntPtr hAmd = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(APPBARMSGDATAV3)));
-            Marshal.StructureToPtr(amd, hAmd, false);
-
-            COPYDATASTRUCT copyData = new COPYDATASTRUCT
+            try
             {
-                cbData = Marshal.SizeOf(typeof(APPBARMSGDATAV3)),
-                dwData = (IntPtr)0,
-                lpData = hAmd
-            };
-            IntPtr hCopyData = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(COPYDATASTRUCT)));
-            Marshal.StructureToPtr(copyData, hCopyData, false);
+                hSharedNew = SHAllocShared(IntPtr.Zero, (uint)Marshal.SizeOf(typeof(APPBARDATAV2)), explorerPid);
 
-            IntPtr result = SendMessage(explorerTray, (int)WM.COPYDATA, (IntPtr)amd.abd.hWnd, hCopyData);
-            handled = true;
+                // Copy the data from the old shared memory into the new
+                IntPtr hSharedData = SHLockShared(hSharedNew, explorerPid);
+                if (hSharedData == IntPtr.Zero)
+                {
+                    // Failed, bail out bail out!
+                    return IntPtr.Zero;
+                }
 
-            // It's possible that Explorer modified the data we sent, so read the data back out.
-            IntPtr hSharedFromExplorer = SHLockShared(hSharedNew, explorerPid);
-            if (hSharedFromExplorer != IntPtr.Zero)
-            {
-                APPBARDATAV2 abdNew = (APPBARDATAV2)Marshal.PtrToStructure(hSharedFromExplorer, typeof(APPBARDATAV2));
-                SHUnlockShared(hSharedFromExplorer);
+                APPBARDATAV2 abdOld = (APPBARDATAV2)Marshal.PtrToStructure(hSharedOld, typeof(APPBARDATAV2));
+                Marshal.StructureToPtr(abdOld, hSharedData, false);
+                SHUnlockShared(hSharedData);
 
-                Marshal.StructureToPtr(abdNew, hSharedOld, false);
-                SHUnlockShared(hSharedOld);
+                // Update AppBarMessageData with the new shared memory handle and PID
+                amd.hSharedMemory = (long)hSharedNew;
+                amd.dwSourceProcessId = (int)explorerPid;
+
+                // Prepare structs to send onward
+                hAmd = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(APPBARMSGDATAV3)));
+                Marshal.StructureToPtr(amd, hAmd, false);
+
+                COPYDATASTRUCT copyData = new COPYDATASTRUCT
+                {
+                    cbData = Marshal.SizeOf(typeof(APPBARMSGDATAV3)),
+                    dwData = (IntPtr)0,
+                    lpData = hAmd
+                };
+                hCopyData = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(COPYDATASTRUCT)));
+                Marshal.StructureToPtr(copyData, hCopyData, false);
+
+                IntPtr result = SendMessage(explorerTray, (int)WM.COPYDATA, (IntPtr)amd.abd.hWnd, hCopyData);
+                handled = true;
+
+                // It's possible that Explorer modified the data we sent, so read the data back out.
+                IntPtr hSharedFromExplorer = SHLockShared(hSharedNew, explorerPid);
+                if (hSharedFromExplorer != IntPtr.Zero)
+                {
+                    APPBARDATAV2 abdNew = (APPBARDATAV2)Marshal.PtrToStructure(hSharedFromExplorer, typeof(APPBARDATAV2));
+                    SHUnlockShared(hSharedFromExplorer);
+
+                    Marshal.StructureToPtr(abdNew, hSharedOld, false);
+                }
+
+                return result;
             }
-
-            SHFreeShared(hSharedNew, explorerPid);
-
-            return result;
+            finally
+            {
+                SHUnlockShared(hSharedOld);
+                if (hSharedNew != IntPtr.Zero) SHFreeShared(hSharedNew, explorerPid);
+                if (hAmd != IntPtr.Zero) Marshal.FreeHGlobal(hAmd);
+                if (hCopyData != IntPtr.Zero) Marshal.FreeHGlobal(hCopyData);
+            }
         }
 
         private IntPtr appBarMessage_GetState(APPBARMSGDATAV3 amd, ref bool handled)

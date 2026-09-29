@@ -78,5 +78,17 @@ namespace ManagedShell
         /// Unfortunately, this results in the AppBar displaying in Task Manager, as well as some unpredictable Z-order issues due to the ownership relationship.
         /// </summary>
         public bool EnableWin11DpiWorkaround;
+
+        /// <summary>
+        /// Controls whether ManagedShell coexists with a visible Explorer taskbar instead of replacing it.<br />
+        /// <br />
+        /// When enabled, notify icon, AppBar, and ITaskbarList messages are processed by ManagedShell and then
+        /// forwarded to Explorer, so both Explorer's taskbar and ManagedShell's consumers stay up to date.
+        /// Explorer's taskbar is also left in place in the Z-order, and system-wide settings such as the taskman
+        /// window and minimized metrics are not changed.<br />
+        /// <br />
+        /// By default, this is disabled.
+        /// </summary>
+        public bool CoexistWithExplorer;
     }
 }

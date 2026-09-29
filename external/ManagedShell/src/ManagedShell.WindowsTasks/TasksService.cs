@@ -93,7 +93,8 @@ namespace ManagedShell.WindowsTasks
                 _HookWin.CreateHandle(new CreateParams());
 
                 // prevent other shells from working properly
-                SetTaskmanWindow(_HookWin.Handle);
+                // (when coexisting, Explorer's taskbar must keep working, so leave the taskman window alone)
+                if (!EnvironmentHelper.CoexistWithExplorer) SetTaskmanWindow(_HookWin.Handle);
 
                 // register to receive task events
                 RegisterShellHookWindow(_HookWin.Handle);
@@ -101,6 +102,9 @@ namespace ManagedShell.WindowsTasks
                 WM_TASKBARCREATEDMESSAGE = RegisterWindowMessage("TaskbarCreated");
                 TASKBARBUTTONCREATEDMESSAGE = RegisterWindowMessage("TaskbarButtonCreated");
                 _HookWin.MessageReceived += ShellWinProc;
+
+                // runs after ShellWinProc, so ITaskbarList messages reach Explorer after we process them
+                if (EnvironmentHelper.CoexistWithExplorer) _HookWin.MessageReceived += CoexistForwardProc;
 
                 if (EnvironmentHelper.IsWindows8OrBetter)
                 {
@@ -142,8 +146,8 @@ namespace ManagedShell.WindowsTasks
                 // set window for ITaskbarList
                 setTaskbarListHwnd(_HookWin.Handle);
 
-                // adjust minimize animation
-                SetMinimizedMetrics();
+                // adjust minimize animation (a system-wide setting Explorer manages when coexisting)
+                if (!EnvironmentHelper.CoexistWithExplorer) SetMinimizedMetrics();
 
                 // enumerate windows already opened and set active window
                 getInitialWindows();
@@ -695,9 +699,94 @@ namespace ManagedShell.WindowsTasks
             }
         }
 
+        // Explorer's ITaskbarList target, which messages are forwarded to when coexisting
+        private IntPtr _explorerTaskbandHwnd;
+
+        // Our own Shell_TrayWnd that we pointed at the hook window when coexisting
+        private IntPtr _coexistTrayHwnd;
+
+        private void CoexistForwardProc(ref Message msg, ref bool handled)
+        {
+            // ITaskbarList messages are WM_USER-based; registered messages (shell hook etc.) are 0xC000+
+            if (msg.Msg < (int)WM.USER || msg.Msg >= 0x8000)
+            {
+                return;
+            }
+
+            if (_explorerTaskbandHwnd == IntPtr.Zero || !IsWindow(_explorerTaskbandHwnd))
+            {
+                return;
+            }
+
+            msg.Result = SendMessage(_explorerTaskbandHwnd, msg.Msg, msg.WParam, msg.LParam);
+            handled = true;
+        }
+
+        // When coexisting, only our own (hidden) Shell_TrayWnd gets pointed at the hook window. Explorer's
+        // TaskbandHWND prop is never changed, so if we exit or crash, apps go straight back to Explorer.
+        private void setTaskbarListHwndCoexist(IntPtr hwndHook)
+        {
+            uint ourPid = (uint)Process.GetCurrentProcess().Id;
+            IntPtr ourTray = IntPtr.Zero;
+            IntPtr explorerTray = IntPtr.Zero;
+
+            IntPtr tray = IntPtr.Zero;
+            while ((tray = FindWindowEx(IntPtr.Zero, tray, "Shell_TrayWnd", null)) != IntPtr.Zero)
+            {
+                GetWindowThreadProcessId(tray, out uint pid);
+                if (pid == ourPid)
+                {
+                    if (ourTray == IntPtr.Zero) ourTray = tray;
+                }
+                else if (explorerTray == IntPtr.Zero)
+                {
+                    explorerTray = tray;
+                }
+            }
+
+            if (explorerTray != IntPtr.Zero)
+            {
+                IntPtr explorerTaskband = GetProp(explorerTray, "TaskbandHWND");
+                if (explorerTaskband == IntPtr.Zero)
+                {
+                    explorerTaskband = getChildHwndByClass(explorerTray, "MSTaskSwWClass");
+                }
+
+                _explorerTaskbandHwnd = explorerTaskband;
+                ShellLogger.Debug($"TasksService: Explorer ITaskbarList window: {_explorerTaskbandHwnd}");
+            }
+
+            if (hwndHook == IntPtr.Zero)
+            {
+                if (_coexistTrayHwnd != IntPtr.Zero && IsWindow(_coexistTrayHwnd))
+                {
+                    RemoveProp(_coexistTrayHwnd, "TaskbandHWND");
+                }
+
+                _coexistTrayHwnd = IntPtr.Zero;
+                return;
+            }
+
+            if (ourTray == IntPtr.Zero)
+            {
+                ShellLogger.Info("TasksService: No own Shell_TrayWnd; ITaskbarList messages will go only to Explorer");
+                return;
+            }
+
+            ShellLogger.Debug("TasksService: Adding TaskbandHWND prop to own tray hwnd: " + ourTray);
+            SetProp(ourTray, "TaskbandHWND", hwndHook);
+            _coexistTrayHwnd = ourTray;
+        }
+
         // set property on hook window that should receive ITaskbarList messages
         private void setTaskbarListHwnd(IntPtr hwndHook)
         {
+            if (EnvironmentHelper.CoexistWithExplorer)
+            {
+                setTaskbarListHwndCoexist(hwndHook);
+                return;
+            }
+
             bool resetProp = true;
 
             // get the topmost tray

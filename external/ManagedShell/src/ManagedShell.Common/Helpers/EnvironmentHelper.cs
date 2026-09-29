@@ -246,6 +246,13 @@ namespace ManagedShell.Common.Helpers
 
         public static bool IsAppRunningAsShell;
 
+        /// <summary>
+        /// When true, ManagedShell runs alongside a visible Explorer taskbar instead of replacing it.
+        /// Tray, AppBar, and ITaskbarList messages are processed and then forwarded to Explorer,
+        /// and Explorer's taskbar is never pushed down the Z-order.
+        /// </summary>
+        public static bool CoexistWithExplorer;
+
         private static bool? isServerCore;
 
         public static bool IsServerCore

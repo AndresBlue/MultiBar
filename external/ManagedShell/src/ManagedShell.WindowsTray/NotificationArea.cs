@@ -24,6 +24,9 @@ namespace ManagedShell.WindowsTray
         public const string POWER_GUID = "7820ae75-23e3-4229-82c1-e41cb67d5b9c";
         public const string VOLUME_GUID = "7820ae73-23e3-4229-82c1-e41cb67d5b9c";
 
+        // When coexisting with Explorer, icon rect requests are answered by us only within this long after an interaction
+        private const int COEXIST_RECT_WINDOW_MS = 2000;
+
         public static readonly string[] DEFAULT_PINNED = {
             HEALTH_GUID,
             POWER_GUID,
@@ -249,6 +252,14 @@ namespace ManagedShell.WindowsTray
                     icon = ti;
                     break;
                 }
+            }
+
+            if (EnvironmentHelper.CoexistWithExplorer &&
+                (icon == null || unchecked(Environment.TickCount - icon.LastInteractionTick) > COEXIST_RECT_WINDOW_MS))
+            {
+                // The icon was not recently used in our UI, so the request likely comes from a click on
+                // Explorer's copy of it. Returning zero lets TrayService forward the request to Explorer.
+                return IntPtr.Zero;
             }
 
             if (icon != null)
