@@ -1,9 +1,45 @@
-﻿<Application x:Class="MultiBar.App"
+<Application x:Class="MultiBar.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:MultiBar"
-             StartupUri="MainWindow.xaml">
+             ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
-         
+        <!-- Theme brushes; ThemeService replaces these to follow the Windows light/dark setting -->
+        <SolidColorBrush x:Key="TaskbarBackground" Color="#FF1C1C1C" />
+        <SolidColorBrush x:Key="TaskbarForeground" Color="#FFFFFFFF" />
+        <SolidColorBrush x:Key="TaskbarButtonHover" Color="#1AFFFFFF" />
+        <SolidColorBrush x:Key="TaskbarButtonPressed" Color="#0FFFFFFF" />
+        <SolidColorBrush x:Key="TaskbarBorder" Color="#33FFFFFF" />
+        <SolidColorBrush x:Key="AccentBrush" Color="#FF4CC2FF" />
+
+        <FontFamily x:Key="TaskbarFont">Segoe UI Variable Text, Segoe UI</FontFamily>
+        <FontFamily x:Key="IconFont">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+        <!-- Rounded, borderless button used for every item on the bar, like Windows 11 -->
+        <Style x:Key="TaskbarButtonStyle" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource TaskbarForeground}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="2,4" />
+            <Setter Property="MinWidth" Value="40" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Chrome" Background="{TemplateBinding Background}" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource TaskbarButtonHover}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource TaskbarButtonPressed}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Application.Resources>
 </Application>

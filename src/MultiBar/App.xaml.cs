@@ -1,13 +1,146 @@
-﻿using System.Configuration;
-using System.Data;
 using System.Windows;
+using System.Windows.Threading;
+using ManagedShell;
+using ManagedShell.Common.Logging;
+using MultiBar.Bars;
+using MultiBar.Core.Diagnostics;
+using MultiBar.Core.Services;
+using MultiBar.Core.Settings;
+using MultiBar.Theming;
 
 namespace MultiBar;
 
-/// <summary>
-/// Interaction logic for App.xaml
-/// </summary>
 public partial class App : Application
 {
-}
+    private const string InstanceMutexName = @"Local\MultiBar.SingleInstance";
 
+    private Mutex? _instanceMutex;
+    private bool _ownsInstanceMutex;
+    private ShellManager? _shellManager;
+    private BarManager? _barManager;
+    private ThemeService? _themeService;
+    private readonly SettingsStore _settingsStore = SettingsStore.CreateDefault();
+    private AppSettings _settings = new();
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+
+        _instanceMutex = new Mutex(true, InstanceMutexName, out _ownsInstanceMutex);
+        if (!_ownsInstanceMutex)
+        {
+            Shutdown();
+            return;
+        }
+
+        AppLogging.Start(debug: e.Args.Contains("--debug"));
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        _settings = _settingsStore.Load();
+
+        if (e.Args.Contains("--restore"))
+        {
+            RestoreNativeTaskbars();
+            Shutdown();
+            return;
+        }
+
+        EnsureNativeSecondaryTaskbarsOff();
+
+        _themeService = new ThemeService(Resources);
+        _themeService.Apply();
+
+        ShellConfig config = ShellManager.DefaultShellConfig;
+        config.CoexistWithExplorer = true;
+        _shellManager = new ShellManager(config);
+
+        _barManager = new BarManager(_shellManager, _settings, _settingsStore, _themeService);
+        _barManager.Open();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        ShellLogger.Info("MultiBar exiting");
+
+        try
+        {
+            _barManager?.Dispose();
+            _shellManager?.AppBarManager.SignalGracefulShutdown();
+            _shellManager?.Dispose();
+            _settingsStore.Save(_settings);
+        }
+        catch (Exception ex)
+        {
+            ShellLogger.Error("App: Error during shutdown", ex);
+        }
+
+        AppLogging.Stop();
+        if (_ownsInstanceMutex)
+        {
+            _instanceMutex?.ReleaseMutex();
+        }
+
+        _instanceMutex?.Dispose();
+        base.OnExit(e);
+    }
+
+    /// <summary>
+    /// MultiBar replaces Explorer's secondary taskbars, so Windows' "Show my taskbar on all displays" must be off.
+    /// Explorer only applies that setting after a restart (see docs/SPIKES.md, spike 1).
+    /// </summary>
+    private void EnsureNativeSecondaryTaskbarsOff()
+    {
+        if (NativeTaskbarController.IsMultiMonitorTaskbarEnabled() != true)
+        {
+            return;
+        }
+
+        MessageBoxResult answer = MessageBox.Show(
+            "MultiBar reemplaza las barras de tareas de los monitores secundarios.\n\n" +
+            "Para eso hay que desactivar \"Mostrar mi barra de tareas en todas las pantallas\" y reiniciar el Explorador de Windows " +
+            "(las ventanas del Explorador de archivos abiertas se cerrarán).\n\n¿Continuar?",
+            "MultiBar", MessageBoxButton.YesNo, MessageBoxImage.Question);
+
+        if (answer != MessageBoxResult.Yes)
+        {
+            ShellLogger.Warning("App: Native secondary taskbars left on at the user's request; bars will overlap");
+            return;
+        }
+
+        _settings.OriginalMultiMonitorTaskbar ??= true;
+        _settingsStore.Save(_settings);
+
+        NativeTaskbarController.SetMultiMonitorTaskbarEnabled(false);
+        ExplorerProcess.Restart();
+    }
+
+    private void RestoreNativeTaskbars()
+    {
+        if (_settings.OriginalMultiMonitorTaskbar != true)
+        {
+            MessageBox.Show("MultiBar no cambió la opción \"Mostrar mi barra de tareas en todas las pantallas\"; no hay nada que restaurar.",
+                "MultiBar", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        MessageBoxResult answer = MessageBox.Show(
+            "Se volverán a activar las barras de tareas nativas en los monitores secundarios y se reiniciará el Explorador de Windows. ¿Continuar?",
+            "MultiBar", MessageBoxButton.YesNo, MessageBoxImage.Question);
+
+        if (answer != MessageBoxResult.Yes)
+        {
+            return;
+        }
+
+        NativeTaskbarController.SetMultiMonitorTaskbarEnabled(true);
+        _settings.OriginalMultiMonitorTaskbar = null;
+        _settingsStore.Save(_settings);
+        ExplorerProcess.Restart();
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        // A taskbar shouldn't disappear because one handler failed; log and keep running
+        ShellLogger.Error("App: Unhandled exception", e.Exception);
+        e.Handled = true;
+    }
+}

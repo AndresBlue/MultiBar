@@ -45,7 +45,7 @@ public static class MonitorIdentity
             return exact;
         }
 
-        // Keys of known monitors already claimed by another connected monitor can't match this one
+        // Known monitors that exactly match another connected monitor can't be this one
         var claimed = new HashSet<string>(
             allConnected.Where(m => m != current).Select(m => m.Key),
             StringComparer.OrdinalIgnoreCase);

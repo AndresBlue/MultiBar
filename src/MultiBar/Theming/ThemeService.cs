@@ -1,0 +1,77 @@
+using System.Windows;
+using System.Windows.Media;
+using Microsoft.Win32;
+using ManagedShell.Common.Logging;
+
+namespace MultiBar.Theming;
+
+/// <summary>
+/// Keeps the bar colors in line with Windows' light/dark taskbar setting and accent color.
+/// </summary>
+public sealed class ThemeService
+{
+    private const string PersonalizeKey = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
+    private readonly ResourceDictionary _resources;
+
+    public ThemeService(ResourceDictionary resources)
+    {
+        _resources = resources;
+    }
+
+    /// <summary>
+    /// True when Windows uses the light theme for the taskbar (SystemUsesLightTheme).
+    /// </summary>
+    public bool IsLight { get; private set; }
+
+    public void Apply()
+    {
+        IsLight = ReadDword("SystemUsesLightTheme") == 1;
+        Color accent = ReadAccentColor();
+
+        if (IsLight)
+        {
+            SetBrush("TaskbarBackground", Color.FromRgb(0xEE, 0xEE, 0xEE));
+            SetBrush("TaskbarForeground", Colors.Black);
+            SetBrush("TaskbarButtonHover", Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF));
+            SetBrush("TaskbarButtonPressed", Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
+            SetBrush("TaskbarBorder", Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
+        }
+        else
+        {
+            SetBrush("TaskbarBackground", Color.FromRgb(0x1C, 0x1C, 0x1C));
+            SetBrush("TaskbarForeground", Colors.White);
+            SetBrush("TaskbarButtonHover", Color.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
+            SetBrush("TaskbarButtonPressed", Color.FromArgb(0x0F, 0xFF, 0xFF, 0xFF));
+            SetBrush("TaskbarBorder", Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
+        }
+
+        SetBrush("AccentBrush", accent);
+        ShellLogger.Debug($"ThemeService: Applied {(IsLight ? "light" : "dark")} theme, accent {accent}");
+    }
+
+    private void SetBrush(string key, Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        _resources[key] = brush;
+    }
+
+    private static int? ReadDword(string name)
+    {
+        using RegistryKey? key = Registry.CurrentUser.OpenSubKey(PersonalizeKey);
+        return key?.GetValue(name) as int?;
+    }
+
+    private static Color ReadAccentColor()
+    {
+        // AccentColorMenu is stored as ABGR
+        using RegistryKey? key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent");
+        if (key?.GetValue("AccentColorMenu") is int abgr)
+        {
+            return Color.FromRgb((byte)(abgr & 0xFF), (byte)((abgr >> 8) & 0xFF), (byte)((abgr >> 16) & 0xFF));
+        }
+
+        return Color.FromRgb(0x4C, 0xC2, 0xFF);
+    }
+}

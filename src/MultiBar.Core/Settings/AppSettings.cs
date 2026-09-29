@@ -1,0 +1,65 @@
+using MultiBar.Core.Monitors;
+
+namespace MultiBar.Core.Settings;
+
+/// <summary>
+/// Everything MultiBar persists, stored as JSON in %LocalAppData%\MultiBar\settings.json.
+/// </summary>
+public sealed class AppSettings
+{
+    public const int CurrentVersion = 1;
+
+    public int Version { get; set; } = CurrentVersion;
+
+    /// <summary>
+    /// Windows' "Show my taskbar on all displays" value before MultiBar first turned it off, so it can be restored.
+    /// Null when MultiBar never changed it.
+    /// </summary>
+    public bool? OriginalMultiMonitorTaskbar { get; set; }
+
+    /// <summary>
+    /// Hide windows on secondary monitors from Explorer's primary taskbar, so every bar only shows its own monitor.
+    /// </summary>
+    public bool PrimaryTaskbarShowsOnlyPrimaryWindows { get; set; } = true;
+
+    /// <summary>
+    /// Monitors seen before, used to find per-monitor settings again after reconnects.
+    /// </summary>
+    public List<KnownMonitor> KnownMonitors { get; set; } = new();
+
+    /// <summary>
+    /// Per-monitor settings, keyed by <see cref="KnownMonitor.Key"/>.
+    /// </summary>
+    public Dictionary<string, MonitorSettings> Monitors { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+}
+
+public sealed class MonitorSettings
+{
+    public bool Enabled { get; set; } = true;
+
+    public List<PinnedItem> Pins { get; set; } = new();
+}
+
+public enum PinnedItemKind
+{
+    /// <summary>A .lnk shortcut or an executable path.</summary>
+    Path,
+
+    /// <summary>A packaged (UWP/MSIX) app, launched by AppUserModelID.</summary>
+    PackagedApp
+}
+
+public sealed class PinnedItem
+{
+    public PinnedItemKind Kind { get; set; }
+
+    /// <summary>Shortcut or executable path when <see cref="Kind"/> is <see cref="PinnedItemKind.Path"/>.</summary>
+    public string? Path { get; set; }
+
+    public string? Arguments { get; set; }
+
+    /// <summary>AppUserModelID; also used to match running windows to the pin.</summary>
+    public string? AppUserModelId { get; set; }
+
+    public string? DisplayName { get; set; }
+}

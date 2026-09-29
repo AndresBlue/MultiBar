@@ -14,4 +14,10 @@
     <ProjectReference Include="..\MultiBar.Core\MultiBar.Core.csproj" />
   </ItemGroup>
 
+  <!-- WinForms is only used for Screen and NativeWindow; keep its namespaces out of the WPF code -->
+  <ItemGroup>
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+  </ItemGroup>
+
 </Project>

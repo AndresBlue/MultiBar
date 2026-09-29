@@ -1,0 +1,176 @@
+// Display-change handling follows RetroBar (https://github.com/dremin/RetroBar),
+// RetroBar/Utilities/WindowManager.cs and ExplorerMonitor.cs, licensed under the Apache License 2.0.
+
+using System.Runtime.InteropServices;
+using System.Windows.Threading;
+using ManagedShell;
+using ManagedShell.AppBar;
+using ManagedShell.Common.Logging;
+using MultiBar.Core.Monitors;
+using MultiBar.Core.Settings;
+using MultiBar.Theming;
+using Screen = System.Windows.Forms.Screen;
+
+namespace MultiBar.Bars;
+
+/// <summary>
+/// Owns one <see cref="TaskbarWindow"/> per secondary monitor and recreates them when monitors,
+/// scaling or Explorer change.
+/// </summary>
+public sealed class BarManager : IDisposable
+{
+    private readonly ShellManager _shellManager;
+    private readonly AppSettings _settings;
+    private readonly SettingsStore _settingsStore;
+    private readonly ThemeService _themeService;
+    private readonly List<TaskbarWindow> _bars = new();
+    private readonly DispatcherTimer _displayChangeDebounce;
+    private ShellEventsWindow? _events;
+    private List<ScreenState> _screenState = new();
+
+    public BarManager(ShellManager shellManager, AppSettings settings, SettingsStore settingsStore, ThemeService themeService)
+    {
+        _shellManager = shellManager;
+        _settings = settings;
+        _settingsStore = settingsStore;
+        _themeService = themeService;
+
+        // Display changes arrive in bursts; handle them once things settle
+        _displayChangeDebounce = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _displayChangeDebounce.Tick += (_, _) =>
+        {
+            _displayChangeDebounce.Stop();
+            if (HaveDisplaysChanged())
+            {
+                ShellLogger.Info("BarManager: Displays changed, reopening bars");
+                Reopen();
+            }
+        };
+    }
+
+    public IReadOnlyList<TaskbarWindow> Bars => _bars;
+
+    public void Open()
+    {
+        _events = new ShellEventsWindow();
+        _events.DisplaysChanged += (_, _) =>
+        {
+            _displayChangeDebounce.Stop();
+            _displayChangeDebounce.Start();
+        };
+        _events.TaskbarCreated += (_, _) => Dispatcher.CurrentDispatcher.BeginInvoke(OnExplorerRestarted);
+        _events.SettingChanged += (_, area) =>
+        {
+            if (area == "ImmersiveColorSet")
+            {
+                _themeService.Apply();
+            }
+        };
+
+        OpenBars();
+    }
+
+    public void Reopen()
+    {
+        CloseBars();
+        OpenBars();
+    }
+
+    private void OpenBars()
+    {
+        ResetScreenCache();
+        _screenState = CaptureScreenState();
+
+        IReadOnlyList<MonitorDescriptor> monitors = MonitorIdentity.QueryMonitors();
+
+        foreach (AppBarScreen screen in AppBarScreen.FromAllScreens().Where(s => !s.Primary))
+        {
+            MonitorDescriptor? descriptor = monitors.FirstOrDefault(m => m.GdiDeviceName == screen.DeviceName);
+            string key = descriptor != null
+                ? MonitorRegistry.ResolveKey(_settings, descriptor, monitors)
+                : screen.DeviceName;
+
+            MonitorSettings monitorSettings = MonitorRegistry.GetMonitorSettings(_settings, key);
+            if (!monitorSettings.Enabled)
+            {
+                ShellLogger.Info($"BarManager: Bar disabled for {descriptor?.FriendlyName ?? screen.DeviceName}");
+                continue;
+            }
+
+            ShellLogger.Info($"BarManager: Opening bar on {screen.DeviceName} ({descriptor?.FriendlyName}, key {key})");
+            var bar = new TaskbarWindow(_shellManager, screen, key, this);
+            bar.Show();
+            _bars.Add(bar);
+        }
+
+        _settingsStore.Save(_settings);
+    }
+
+    private void CloseBars()
+    {
+        foreach (TaskbarWindow bar in _bars)
+        {
+            bar.AllowClose = true;
+            bar.Close();
+        }
+
+        _bars.Clear();
+    }
+
+    private void OnExplorerRestarted()
+    {
+        ShellLogger.Info("BarManager: Explorer restarted (TaskbarCreated)");
+
+        try
+        {
+            // New Explorer instance: re-register our AppBars with it and rebuild the task list,
+            // as RetroBar's ExplorerMonitor does
+            Reopen();
+            _shellManager.Tasks.Dispose();
+            _shellManager.Tasks.Initialize(true);
+        }
+        catch (Exception ex)
+        {
+            ShellLogger.Warning($"BarManager: Error handling Explorer restart: {ex.Message}");
+        }
+    }
+
+    private bool HaveDisplaysChanged()
+    {
+        ResetScreenCache();
+        List<ScreenState> current = CaptureScreenState();
+        return !current.SequenceEqual(_screenState);
+    }
+
+    private static List<ScreenState> CaptureScreenState()
+    {
+        return AppBarScreen.FromAllScreens()
+            .Select(s => new ScreenState(s.DeviceName, s.Bounds, s.Primary, s.HMonitor, GetMonitorDpi(s.HMonitor)))
+            .ToList();
+    }
+
+    private static uint GetMonitorDpi(IntPtr hMonitor)
+    {
+        return GetDpiForMonitor(hMonitor, 0 /* MDT_EFFECTIVE_DPI */, out uint dpiX, out _) == 0 ? dpiX : 96;
+    }
+
+    private static void ResetScreenCache()
+    {
+        // WinForms caches Screen.AllScreens; clear it so we see the new layout (same approach as RetroBar)
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+        var field = typeof(Screen).GetField("screens", flags) ?? typeof(Screen).GetField("s_screens", flags);
+        field?.SetValue(null, null);
+    }
+
+    public void Dispose()
+    {
+        _displayChangeDebounce.Stop();
+        CloseBars();
+        _events?.Dispose();
+    }
+
+    private sealed record ScreenState(string DeviceName, System.Drawing.Rectangle Bounds, bool Primary, IntPtr HMonitor, uint Dpi);
+
+    [DllImport("shcore.dll")]
+    private static extern int GetDpiForMonitor(IntPtr hMonitor, int dpiType, out uint dpiX, out uint dpiY);
+}
