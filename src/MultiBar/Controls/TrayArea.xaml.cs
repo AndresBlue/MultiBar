@@ -163,6 +163,7 @@ public partial class TrayArea : UserControl
 
         // The chevron stays highlighted while its flyout is open, like the native one
         OverflowButton.Background = (System.Windows.Media.Brush)FindResource("TaskbarButtonHover");
+        ToolTipService.SetIsEnabled(OverflowButton, false);
 
         // Windows 11 flyouts slide up and fade in
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
@@ -199,6 +200,7 @@ public partial class TrayArea : UserControl
     private void OverflowPopup_Closed(object? sender, EventArgs e)
     {
         OverflowButton.Background = System.Windows.Media.Brushes.Transparent;
+        ToolTipService.SetIsEnabled(OverflowButton, true);
         _outsideClickWatcher.Stop();
         ChevronRotation.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(200)));
         UpdateOverflowButton();
