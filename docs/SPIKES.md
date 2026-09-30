@@ -31,3 +31,20 @@ MultiBar.Spikes <monitors|mmtaskbar [--toggle]|start|flyouts|flyouts2|trayuia|wi
   - Con `MMTaskbarEnabled=0`, la barra nativa principal muestra las ventanas de **todos** los monitores. Para que cada barra sea independiente, MultiBar debe hacer lo mismo que DisplayFusion: `DeleteTab` en la barra principal para las ventanas de los secundarios, y `AddTab` cuando vuelven. También debe ignorar la marca en las ventanas que él mismo borró.
   - **Hay que desactivar la barra de DisplayFusion al usar MultiBar.**
 - **Ventanas que se ocultan.** Core Temp recibe `HSHELL_WINDOWDESTROYED` mientras la ventana sigue existiendo, porque se oculta al tray. Es un comportamiento esperado.
+
+## Hallazgos durante la implementación
+
+- **`ITaskbarList::AddTab`/`DeleteTab`** envían mensajes de shell hook (`WINDOWCREATED`/`WINDOWDESTROYED`) directo a la ventana de `TaskbandHWND`.
+  - En modo convivencia esa ventana tiene que ser distinta de la ventana de shell hook. Si no, esos pedidos se toman por eventos reales y nunca llegan a Explorer.
+  - Algunas apps (Chromium, Electron) llaman a `AddTab` por su cuenta. Por eso el filtro de la barra principal las bloquea para las ventanas de los monitores secundarios, y revisa cada 3 s.
+- **`IAppVisibilityEvents` de ManagedShell no tenía `[PreserveSig]`** y el proceso se caía (AccessViolation) al abrirse Inicio. Todas las interfaces de callback COM tienen que llevar `[PreserveSig]`.
+- **Agrupación por app:** muchas apps fijan su AUMID para todo el proceso (Electron) o implícitamente (Explorador), y no se ve como propiedad de la ventana. `IApplicationResolver` (no documentado; CLSID `660B90C8-73A9-4B58-8CAE-355B7F55341B`, IID Win8+ `DE25675A-…`) devuelve el mismo ID con el que agrupa Explorer.
+- **Menú Inicio en 24H2:** lo aloja `SearchHost`. Se ubica según el primer `Shell_TrayWnd` que encuentra, así que hay que mover el `Shell_TrayWnd` oculto de MultiBar a la barra antes de abrirlo.
+- **Arrastrar desde Inicio:** el menú Inicio arrastra un "Shell IDList Array", no archivos.
+- **Configuración rápida (ShellHost, `ControlCenterWindow`):**
+  - Siempre se abre en el monitor principal.
+  - Se reporta como cloaked aunque esté visible.
+  - Si se mueve apenas aparece en primer plano (~70 ms), queda abierta en el otro monitor.
+  - Moverla antes de abrirla no sirve: al abrirse vuelve al principal.
+- **Buscar (Win+S)** también abre siempre en el principal. La ventana de `SearchHost` pasa a primer plano en ~30 ms y se puede mover.
+- **Flyouts con aspecto nativo:** popup con ventana propia (no layered) + `DWMWA_SYSTEMBACKDROP_TYPE = 3` (acrílico) + esquinas redondeadas de DWM + un tinte oscuro encima.
