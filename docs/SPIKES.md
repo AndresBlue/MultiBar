@@ -48,3 +48,14 @@ MultiBar.Spikes <monitors|mmtaskbar [--toggle]|start|flyouts|flyouts2|trayuia|wi
   - Moverla antes de abrirla no sirve: al abrirse vuelve al principal.
 - **Buscar (Win+S)** también abre siempre en el principal. La ventana de `SearchHost` pasa a primer plano en ~30 ms y se puede mover.
 - **Flyouts con aspecto nativo:** popup con ventana propia (no layered) + `DWMWA_SYSTEMBACKDROP_TYPE = 3` (acrílico) + esquinas redondeadas de DWM + un tinte oscuro encima.
+- **El tema Fluent de WPF (`ThemeMode`) le pone Mica (`DWMWA_SYSTEMBACKDROP_TYPE = 2`) a cada ventana.**
+  - Mica se ve gris plano (#202020 en oscuro) cuando la ventana no está activa, y una barra o un flyout que no toma el foco nunca lo está.
+  - Por eso la ventana de miniaturas usa `ThemeMode="None"` y acrílico propio.
+  - En la barra, el acento de `SetWindowCompositionAttribute` se dibuja por encima de Mica.
+- **Fondo de la barra:** `DwmExtendFrameIntoClientArea(-1)` + fondo WPF transparente + acento de `SetWindowCompositionAttribute`, igual que hace TranslucentTB con la barra de Explorer:
+  - "clear" → `ACCENT_ENABLE_TRANSPARENTGRADIENT`, "blur" → `BLURBEHIND`, "acrylic" → `ACRYLICBLURBEHIND`.
+  - Sin acento se ve el color de Mica, no el escritorio.
+- **TranslucentTB** guarda su configuración en `%LocalAppData%\Packages\*TranslucentTB*\RoamingState\settings.json` (JSON con comentarios). Los colores son `#RRGGBBAA`, con el alfa al final.
+- **Ventanas creadas con `EnsureHandle()`:** en `OnSourceInitialized`, `PresentationSource.FromVisual(this)` todavía es null. Hay que usar `HwndSource.FromHwnd(handle)`.
+- **Miniaturas:** `DwmRegisterThumbnail` sobre una ventana propia `WS_EX_NOACTIVATE`, así hacer clic en una miniatura no cambia la ventana activa. Aero Peek usa `DwmpActivateLivePreview` (ordinal 113) con la barra como ventana que llama; las barras y el flyout están excluidos de Peek.
+- **Pantalla completa por monitor:** `FullScreenHelper` de ManagedShell ya lo resuelve. La Herramienta Recortes abre una ventana a pantalla completa por monitor, y solo la barra de ese monitor se aparta.

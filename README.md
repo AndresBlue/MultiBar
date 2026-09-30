@@ -17,3 +17,9 @@ La barra nativa de Windows se mantiene en el monitor principal.
 ```
 dotnet build MultiBar.slnx
 ```
+
+## Desarrollo
+- `scripts/dev-restart.sh` cierra MultiBar, lo recompila y lo vuelve a abrir con `--debug`.
+- Con `--debug`, el log detallado queda en `%LocalAppData%\MultiBar\logs\MultiBar.log`.
+- Con `--debug`, activar el evento `Local\MultiBar.Debug.Thumbnails` muestra u oculta las miniaturas del primer botón con ventanas. Sirve para revisarlas sin mover el mouse.
+- `settings.json.bak`, junto a `settings.json`, guarda la configuración anterior al último cambio.
