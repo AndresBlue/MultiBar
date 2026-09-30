@@ -62,10 +62,27 @@ public sealed class SettingsStore
             Directory.CreateDirectory(directory);
         }
 
+        string json = JsonSerializer.Serialize(settings, JsonOptions);
+        if (File.Exists(FilePath) && File.ReadAllText(FilePath) == json)
+        {
+            return;
+        }
+
         string tempPath = FilePath + ".tmp";
-        File.WriteAllText(tempPath, JsonSerializer.Serialize(settings, JsonOptions));
-        File.Move(tempPath, FilePath, overwrite: true);
+        File.WriteAllText(tempPath, json);
+        if (File.Exists(FilePath))
+        {
+            // Keep the previous version next to it, so a bad change can be undone by hand
+            File.Replace(tempPath, FilePath, BackupPath);
+        }
+        else
+        {
+            File.Move(tempPath, FilePath);
+        }
     }
+
+    /// <summary>The settings as they were before the last change.</summary>
+    public string BackupPath => FilePath + ".bak";
 
     private static void TryMove(string from, string to)
     {

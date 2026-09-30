@@ -90,6 +90,28 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(after.Key, Assert.Single(settings.KnownMonitors).Key);
     }
 
+    [Fact]
+    public void Save_KeepsPreviousVersionAsBackup()
+    {
+        var store = new SettingsStore(SettingsPath);
+        store.Save(new AppSettings { BarBackground = BarBackgroundStyle.Solid });
+        store.Save(new AppSettings { BarBackground = BarBackgroundStyle.Transparent });
+
+        Assert.Equal(BarBackgroundStyle.Transparent, store.Load().BarBackground);
+        Assert.Equal(BarBackgroundStyle.Solid, new SettingsStore(store.BackupPath).Load().BarBackground);
+    }
+
+    [Fact]
+    public void Save_Unchanged_KeepsBackup()
+    {
+        var store = new SettingsStore(SettingsPath);
+        store.Save(new AppSettings { BarBackground = BarBackgroundStyle.Solid });
+        store.Save(new AppSettings { BarBackground = BarBackgroundStyle.Transparent });
+        store.Save(new AppSettings { BarBackground = BarBackgroundStyle.Transparent });
+
+        Assert.Equal(BarBackgroundStyle.Solid, new SettingsStore(store.BackupPath).Load().BarBackground);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_directory))
