@@ -8,6 +8,7 @@ using ManagedShell.AppBar;
 using ManagedShell.Common.Logging;
 using MultiBar.Core.Monitors;
 using MultiBar.Core.Settings;
+using MultiBar.Core.Theming;
 using MultiBar.Tasks;
 using MultiBar.Theming;
 using Screen = System.Windows.Forms.Screen;
@@ -35,6 +36,8 @@ public sealed class BarManager : IDisposable
     private MultiBar.Core.SystemStatus.NetworkService? _network;
     private readonly ManagedShell.Common.Helpers.AppVisibilityHelper _appVisibility = new(true);
     private List<ScreenState> _screenState = new();
+    private readonly DispatcherTimer _appearanceDebounce = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    private FileSystemWatcher? _translucentTbWatcher;
 
     public BarManager(ShellManager shellManager, AppSettings settings, SettingsStore settingsStore, ThemeService themeService)
     {
@@ -65,6 +68,11 @@ public sealed class BarManager : IDisposable
     public LaunchTracker? LaunchTracker => _launchTracker;
 
     public void SaveSettings() => _settingsStore.Save(_settings);
+
+    public AppSettings Settings => _settings;
+
+    /// <summary>How bars draw their background right now (see <see cref="AppSettings.BarBackground"/>).</summary>
+    public BarAppearance Appearance { get; private set; } = BarAppearance.WindowsDefault;
 
     /// <summary>Windows' per-icon "show in taskbar" choices, shared by all bars.</summary>
     public MultiBar.Core.Tray.TrayPromotionSettings TrayPromotion => _trayPromotion;
@@ -127,8 +135,17 @@ public sealed class BarManager : IDisposable
         // Windows' show/hide choices for tray icons: re-read when icons appear, and now and then for changes in Settings
         _trayPromotion.Overrides = _settings.TrayIconPromotion;
         _trayPromotion.Reload();
-        _trayPromotionTimer.Tick += (_, _) => RefreshTrayPromotion();
+        _trayPromotionTimer.Tick += (_, _) =>
+        {
+            RefreshTrayPromotion();
+            RefreshAppearance();
+        };
         _trayPromotionTimer.Start();
+        _appearanceDebounce.Tick += (_, _) =>
+        {
+            _appearanceDebounce.Stop();
+            RefreshAppearance();
+        };
         if (_shellManager.NotificationArea != null)
         {
             _shellManager.NotificationArea.TrayIcons.CollectionChanged += (_, e) =>
@@ -157,11 +174,58 @@ public sealed class BarManager : IDisposable
         {
             if (area == "ImmersiveColorSet")
             {
+                // Light/dark, accent and transparency effects
                 _themeService.Apply();
+                RefreshAppearance(force: true);
             }
         };
 
+        WatchTranslucentTb();
         OpenBars();
+    }
+
+    /// <summary>
+    /// Recomputes the bars' background (the setting, TranslucentTB's look) and redraws them if it changed.
+    /// </summary>
+    public void RefreshAppearance(bool force = false)
+    {
+        BarAppearance appearance = BarAppearance.Resolve(_settings.BarBackground, TranslucentTbSettings.ReadActiveAppearance);
+        if (appearance == Appearance && !force)
+        {
+            return;
+        }
+
+        ShellLogger.Debug($"BarManager: Bar appearance {appearance}");
+        Appearance = appearance;
+        foreach (TaskbarWindow bar in _bars)
+        {
+            bar.ApplyAppearance(appearance);
+        }
+    }
+
+    private void WatchTranslucentTb()
+    {
+        // Follow changes to TranslucentTB's settings (TranslucentTB starting or exiting is caught by the periodic refresh)
+        if (TranslucentTbSettings.FindSettingsFile() is not string path)
+        {
+            return;
+        }
+
+        Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+        _translucentTbWatcher = new FileSystemWatcher(Path.GetDirectoryName(path)!, Path.GetFileName(path))
+        {
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size
+        };
+        FileSystemEventHandler changed = (_, _) => dispatcher.BeginInvoke(() =>
+        {
+            // Saves come in bursts; read once they settle
+            _appearanceDebounce.Stop();
+            _appearanceDebounce.Start();
+        });
+        _translucentTbWatcher.Changed += changed;
+        _translucentTbWatcher.Created += changed;
+        _translucentTbWatcher.Renamed += (s, e) => changed(s, e);
+        _translucentTbWatcher.EnableRaisingEvents = true;
     }
 
     public void Reopen()
@@ -173,6 +237,8 @@ public sealed class BarManager : IDisposable
 
     private void OpenBars()
     {
+        // Settings may have changed (bars reopen when they do)
+        Appearance = BarAppearance.Resolve(_settings.BarBackground, TranslucentTbSettings.ReadActiveAppearance);
         ResetScreenCache();
         _screenState = CaptureScreenState();
 
@@ -266,6 +332,8 @@ public sealed class BarManager : IDisposable
 
     public void Dispose()
     {
+        _appearanceDebounce.Stop();
+        _translucentTbWatcher?.Dispose();
         _trayPromotionTimer.Stop();
         _displayChangeDebounce.Stop();
         CloseBars();

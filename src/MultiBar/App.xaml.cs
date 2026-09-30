@@ -57,6 +57,10 @@ public partial class App : Application
         ListenForExitRequest();
 
         AppLogging.Start(debug: e.Args.Contains("--debug"));
+        if (e.Args.Contains("--debug"))
+        {
+            ListenForDebugCommands();
+        }
         DispatcherUnhandledException += OnDispatcherUnhandledException;
         AppDomain.CurrentDomain.UnhandledException += (_, args) =>
             ShellLogger.Error($"App: Fatal unhandled exception (terminating: {args.IsTerminating})", args.ExceptionObject as Exception);
@@ -255,6 +259,22 @@ public partial class App : Application
             ShellLogger.Info("App: Exit requested by another process");
             Dispatcher.BeginInvoke(Shutdown);
         }, null, Timeout.Infinite, executeOnlyOnce: true);
+    }
+
+    /// <summary>
+    /// Development aid: setting the "Local\MultiBar.Debug.Thumbnails" event toggles window previews on each bar,
+    /// so they can be checked without moving the mouse.
+    /// </summary>
+    private void ListenForDebugCommands()
+    {
+        var thumbnailsEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\MultiBar.Debug.Thumbnails");
+        ThreadPool.RegisterWaitForSingleObject(thumbnailsEvent, (_, _) => Dispatcher.BeginInvoke(() =>
+        {
+            foreach (TaskbarWindow bar in _barManager?.Bars ?? [])
+            {
+                bar.TaskListControl.DebugToggleThumbnails();
+            }
+        }), null, Timeout.Infinite, executeOnlyOnce: false);
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

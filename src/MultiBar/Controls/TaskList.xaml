@@ -22,6 +22,9 @@
                         Click="TaskButton_Click"
                         PreviewMouseLeftButtonDown="TaskButton_PreviewMouseLeftButtonDown"
                         PreviewMouseUp="TaskButton_PreviewMouseUp"
+                        MouseEnter="TaskButton_MouseEnter"
+                        MouseLeave="TaskButton_MouseLeave"
+                        ContextMenuOpening="TaskButton_ContextMenuOpening"
                         Loaded="TaskButton_Loaded"
                         Unloaded="TaskButton_Unloaded">
                     <Button.ContextMenu>

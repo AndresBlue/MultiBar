@@ -2,13 +2,17 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using ManagedShell;
 using ManagedShell.AppBar;
 using MultiBar.Core.Services;
 using MultiBar.Core.Settings;
 using MultiBar.Core.Tasks;
+using MultiBar.Core.Theming;
 using MultiBar.Tasks;
+using MultiBar.Theming;
 
 namespace MultiBar.Bars;
 
@@ -52,6 +56,7 @@ public partial class TaskbarWindow : AppBarWindow
 
         _taskList = new TaskListViewModel(shellManager.Tasks, screen.HMonitor, monitorSettings, barManager.SaveSettings, barManager.LaunchTracker);
         TaskListControl.DataContext = _taskList;
+        TaskListControl.ThumbnailsEnabled = barManager.Settings.ShowThumbnails;
 
         _barManager.StartMenuVisibilityChanged += BarManager_StartMenuVisibilityChanged;
 
@@ -74,6 +79,66 @@ public partial class TaskbarWindow : AppBarWindow
 
     /// <summary>Key of the monitor this bar belongs to (see MonitorIdentity).</summary>
     public string MonitorKey { get; }
+
+    protected override void OnSourceInitialized(object sender, EventArgs e)
+    {
+        base.OnSourceInitialized(sender, e);
+        ApplyAppearance(_barManager.Appearance);
+    }
+
+    /// <summary>
+    /// Draws the bar's background: Windows 11's acrylic, or the look TranslucentTB gives the primary taskbar.
+    /// </summary>
+    public void ApplyAppearance(BarAppearance appearance)
+    {
+        if (Handle == IntPtr.Zero || PresentationSource.FromVisual(this) is not HwndSource source)
+        {
+            return;
+        }
+
+        BarBackdrop.EnableTransparentComposition(source);
+        RootBorder.BorderThickness = new Thickness(0, appearance.ShowLine ? 1 : 0, 0, 0);
+
+        Color? tint = appearance.TintArgb is uint argb
+            ? Color.FromArgb((byte)(argb >> 24), (byte)(argb >> 16), (byte)(argb >> 8), (byte)argb)
+            : null;
+
+        switch (appearance.Material)
+        {
+            case BarMaterial.WindowsDefault when BarBackdrop.TransparencyEnabled:
+                // Acrylic with a heavy tint of the theme's taskbar color, like Windows 11's taskbar
+                Color themeColor = ((SolidColorBrush)FindResource("TaskbarBackground")).Color;
+                BarBackdrop.Acrylic(Handle, Color.FromArgb(0xD9, themeColor.R, themeColor.G, themeColor.B));
+                Background = Brushes.Transparent;
+                break;
+
+            case BarMaterial.Blur:
+                BarBackdrop.Blur(Handle, tint ?? Colors.Transparent);
+                Background = Brushes.Transparent;
+                break;
+
+            case BarMaterial.Acrylic:
+                BarBackdrop.Acrylic(Handle, tint ?? Colors.Transparent);
+                Background = Brushes.Transparent;
+                break;
+
+            case BarMaterial.Clear:
+                BarBackdrop.Transparent(Handle, tint ?? Colors.Transparent);
+                Background = Brushes.Transparent;
+                break;
+
+            case BarMaterial.Opaque when tint != null:
+                BarBackdrop.None(Handle);
+                Background = new SolidColorBrush(tint.Value);
+                break;
+
+            default:
+                // Solid theme color (also Windows' look when transparency effects are off)
+                BarBackdrop.None(Handle);
+                SetResourceReference(BackgroundProperty, "TaskbarBackground");
+                break;
+        }
+    }
 
     private void UpdateClock()
     {
@@ -221,6 +286,7 @@ public partial class TaskbarWindow : AppBarWindow
 
     protected override void CustomClosing()
     {
+        TaskListControl.CloseThumbnails();
         _systemIcons.Dispose();
         _barManager.TrayPromotionChanged -= BarManager_TrayPromotionChanged;
         Tray.Detach();

@@ -33,6 +33,9 @@ public partial class SettingsWindow : Window
         MonitorList.ItemsSource = _monitors;
         PrimaryOnlyCheckBox.IsChecked = settings.PrimaryTaskbarShowsOnlyPrimaryWindows;
         AutoStartCheckBox.IsChecked = AutoStart.IsEnabled;
+        ThumbnailsCheckBox.IsChecked = settings.ShowThumbnails;
+        BackgroundComboBox.SelectedItem = BackgroundComboBox.Items.OfType<System.Windows.Controls.ComboBoxItem>()
+            .FirstOrDefault(item => (string)item.Tag == settings.BarBackground.ToString());
         RestoreButton.IsEnabled = settings.OriginalMultiMonitorTaskbar == true;
     }
 
@@ -44,6 +47,11 @@ public partial class SettingsWindow : Window
         }
 
         _settings.PrimaryTaskbarShowsOnlyPrimaryWindows = PrimaryOnlyCheckBox.IsChecked == true;
+        _settings.ShowThumbnails = ThumbnailsCheckBox.IsChecked == true;
+        if (BackgroundComboBox.SelectedItem is System.Windows.Controls.ComboBoxItem { Tag: string style })
+        {
+            _settings.BarBackground = Enum.Parse<BarBackgroundStyle>(style);
+        }
         AutoStart.SetEnabled(AutoStartCheckBox.IsChecked == true, Environment.ProcessPath!);
 
         ((App)Application.Current).ApplySettings();

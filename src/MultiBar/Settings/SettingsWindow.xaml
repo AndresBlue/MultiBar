@@ -19,7 +19,16 @@
 
         <CheckBox x:Name="PrimaryOnlyCheckBox" Margin="0,0,0,4"
                   Content="La barra de Windows del monitor principal muestra solo las ventanas de ese monitor" />
+        <CheckBox x:Name="ThumbnailsCheckBox" Margin="0,0,0,4" Content="Mostrar vistas previas de las ventanas al pasar el mouse" />
         <CheckBox x:Name="AutoStartCheckBox" Margin="0,0,0,16" Content="Iniciar MultiBar con Windows" />
+
+        <TextBlock Text="Fondo de la barra" Margin="0,0,0,6" />
+        <ComboBox x:Name="BackgroundComboBox" HorizontalAlignment="Left" MinWidth="320" Margin="0,0,0,16">
+            <ComboBoxItem Tag="Automatic" Content="Automático (igual que la barra principal)" />
+            <ComboBoxItem Tag="Acrylic" Content="Acrílico (Windows 11)" />
+            <ComboBoxItem Tag="Transparent" Content="Transparente" />
+            <ComboBoxItem Tag="Solid" Content="Sólido" />
+        </ComboBox>
 
         <TextBlock Text="Barras nativas de Windows" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,6" />
         <TextBlock TextWrapping="Wrap" Opacity="0.8" Margin="0,0,0,8"

@@ -37,6 +37,27 @@ public sealed class AppSettings
     /// <see cref="MultiBar.Core.Tray.TrayPromotionSettings.KeyFor"/>. Overrides Windows' own choice on MultiBar's bars only.
     /// </summary>
     public Dictionary<string, bool> TrayIconPromotion { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>How the bars draw their background.</summary>
+    public BarBackgroundStyle BarBackground { get; set; } = BarBackgroundStyle.Automatic;
+
+    /// <summary>Show window previews when hovering a running app's button.</summary>
+    public bool ShowThumbnails { get; set; } = true;
+}
+
+public enum BarBackgroundStyle
+{
+    /// <summary>Match the primary taskbar: TranslucentTB's look when it is running, otherwise Windows 11's.</summary>
+    Automatic,
+
+    /// <summary>Windows 11's acrylic (solid when transparency effects are off).</summary>
+    Acrylic,
+
+    /// <summary>Fully transparent.</summary>
+    Transparent,
+
+    /// <summary>The theme's solid taskbar color.</summary>
+    Solid
 }
 
 public sealed class MonitorSettings
