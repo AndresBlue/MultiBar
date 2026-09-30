@@ -42,6 +42,7 @@ public partial class TrayArea : UserControl
     private Action<string, bool>? _setPromoted;
     private Point? _dragStart;
     private bool _dragged;
+    private bool _isDragging;
 
     public TrayArea()
     {
@@ -119,7 +120,7 @@ public partial class TrayArea : UserControl
     private void UpdateOverflowButton()
     {
         // Keep the chevron while dragging so an icon can be dropped back into an empty flyout
-        OverflowButton.Visibility = _overflow is { Count: > 0 } || OverflowPopup.IsOpen ? Visibility.Visible : Visibility.Collapsed;
+        OverflowButton.Visibility = _overflow is { Count: > 0 } || OverflowPopup.IsOpen || _isDragging ? Visibility.Visible : Visibility.Collapsed;
     }
 
     #region Overflow flyout
@@ -157,6 +158,12 @@ public partial class TrayArea : UserControl
     // The flyout stays open while an icon's own menu is up (StaysOpen), and closes on a click anywhere else
     private void OutsideClickWatcher_Tick(object? sender, EventArgs e)
     {
+        // While an icon is being dragged the button is down on purpose
+        if (_isDragging)
+        {
+            return;
+        }
+
         bool buttonDown = (GetAsyncKeyState(0x01) & 0x8000) != 0 || (GetAsyncKeyState(0x02) & 0x8000) != 0;
         if (!buttonDown || !OverflowPopup.IsOpen)
         {
@@ -270,7 +277,20 @@ public partial class TrayArea : UserControl
                 // A drag, not a click: don't forward it to the app
                 _dragStart = null;
                 _dragged = true;
-                DragDrop.DoDragDrop(element, new DataObject(DragFormat, KeyOf(icon)), DragDropEffects.Move);
+                _isDragging = true;
+
+                // Keep the chevron available as a drop target even when the flyout is empty
+                OverflowButton.Visibility = Visibility.Visible;
+                try
+                {
+                    DragDrop.DoDragDrop(element, new DataObject(DragFormat, KeyOf(icon)), DragDropEffects.Move);
+                }
+                finally
+                {
+                    _isDragging = false;
+                    UpdateOverflowButton();
+                }
+
                 return;
             }
         }

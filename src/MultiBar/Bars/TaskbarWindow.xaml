@@ -48,26 +48,33 @@
                         PreviewMouseLeftButtonDown="StartButton_PreviewMouseLeftButtonDown" Click="StartButton_Click"
                         MouseRightButtonUp="StartButton_MouseRightButtonUp">
                     <!-- Windows 11 logo: four squares with a light-to-deep blue gradient, 24 px like the native button -->
-                    <Path Width="24" Height="24" Stretch="None">
+                    <Path Width="24" Height="24" Stretch="None" SnapsToDevicePixels="True">
                         <Path.Data>
                             <GeometryGroup>
-                                <RectangleGeometry Rect="1,1,10.5,10.5" />
-                                <RectangleGeometry Rect="12.5,1,10.5,10.5" />
-                                <RectangleGeometry Rect="1,12.5,10.5,10.5" />
-                                <RectangleGeometry Rect="12.5,12.5,10.5,10.5" />
+                                <!-- Whole-pixel squares with 1 px gaps, so the gaps stay crisp like the native logo -->
+                                <RectangleGeometry Rect="0,0,11,11" />
+                                <RectangleGeometry Rect="12,0,11,11" />
+                                <RectangleGeometry Rect="0,12,11,11" />
+                                <RectangleGeometry Rect="12,12,11,11" />
                             </GeometryGroup>
                         </Path.Data>
                         <Path.Fill>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#FF6FD3FF" Offset="0" />
-                                <GradientStop Color="#FF1E90FF" Offset="0.55" />
-                                <GradientStop Color="#FF0A5FD1" Offset="1" />
+                                <GradientStop Color="#FF8AE4FF" Offset="0" />
+                                <GradientStop Color="#FF36B4FF" Offset="0.55" />
+                                <GradientStop Color="#FF168FFF" Offset="1" />
                             </LinearGradientBrush>
                         </Path.Fill>
                     </Path>
                 </Button>
                 <Button x:Name="SearchButton" Style="{StaticResource TaskbarButtonStyle}" ToolTip="Buscar" Width="44" Click="SearchButton_Click">
-                    <TextBlock Text="&#xE721;" FontFamily="{DynamicResource IconFont}" FontSize="18" />
+                    <!-- Windows 11 search glyph: thick light ring with a dark lens and a round-capped handle -->
+                    <Canvas Width="22" Height="22">
+                        <Ellipse Canvas.Left="1" Canvas.Top="1" Width="16" Height="16" StrokeThickness="2.2"
+                                 Stroke="{DynamicResource SearchStroke}" Fill="{DynamicResource SearchLens}" />
+                        <Line X1="14.6" Y1="14.6" X2="20" Y2="20" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Stroke="{DynamicResource SearchStroke}" />
+                    </Canvas>
                 </Button>
                 <controls:TaskList x:Name="TaskListControl" />
             </StackPanel>

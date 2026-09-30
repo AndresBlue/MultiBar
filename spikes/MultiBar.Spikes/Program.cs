@@ -28,6 +28,9 @@ namespace MultiBar.Spikes
                     case "flyouts": Flyouts(); break;
                     case "flyouts2": FlyoutAlternatives(); break;
                     case "windows": Console.WriteLine(string.Join(Environment.NewLine, WindowProbe.ListTopLevelWindows())); break;
+                    case "panels":
+                        PanelsOnSecondary();
+                        break;
                     case "resolverdebug":
                         {
                             Type? t = Type.GetTypeFromCLSID(new Guid("660b90c8-73a9-4b58-8cae-355b7f55341b"));
@@ -249,6 +252,51 @@ namespace MultiBar.Spikes
                 WindowProbe.PressEscape();
                 Thread.Sleep(900);
             }
+        }
+
+        // Opens Quick Settings and Notification Center through ShellFlyouts and tracks where their windows end up
+        private static void PanelsOnSecondary()
+        {
+            Screen secondary = Screen.AllScreens.First(s => !s.Primary);
+            IntPtr target = WindowProbe.MonitorFromScreen(secondary);
+            Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
+
+            var steps = new (string name, Action open)[]
+            {
+                ("Quick Settings", () => MultiBar.Core.Services.ShellFlyouts.ShowQuickSettings(target)),
+                ("Notification Center", () => MultiBar.Core.Services.ShellFlyouts.ShowNotificationCenter(target)),
+            };
+
+            int index = 0;
+            int samples = 0;
+            var sampler = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            sampler.Tick += (_, _) =>
+            {
+                samples++;
+                Console.WriteLine($"  t={samples * 150}ms fg: {WindowProbe.Describe(WindowProbe.Foreground)}");
+                if (samples < 12)
+                {
+                    return;
+                }
+
+                WindowProbe.PressEscape();
+                samples = 0;
+                index++;
+                if (index >= steps.Length)
+                {
+                    sampler.Stop();
+                    dispatcher.InvokeShutdown();
+                    return;
+                }
+
+                Console.WriteLine(steps[index].name + ":");
+                steps[index].open();
+            };
+
+            Console.WriteLine(steps[0].name + ":");
+            steps[0].open();
+            sampler.Start();
+            Dispatcher.Run();
         }
 
         private static void OpenUri(string uri)

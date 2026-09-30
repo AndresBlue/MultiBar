@@ -30,25 +30,50 @@ public static class ShellFlyouts
     {
         open();
 
-        // Poll briefly for the panel and move it as soon as it appears, while it is still animating in
+        // Quick Settings dismisses itself if it is moved while opening, so wait until the panel has been in the
+        // same place for a moment, move it, and keep checking briefly in case the shell puts it back
         var stopwatch = Stopwatch.StartNew();
-        var timer = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(10) };
+        var timer = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(15) };
+        RECT lastRect = default;
+        int stableTicks = 0;
+        int moves = 0;
+
         timer.Tick += (_, _) =>
         {
             IntPtr hwnd = find();
-            if (hwnd != IntPtr.Zero)
+            if (hwnd == IntPtr.Zero)
             {
-                timer.Stop();
-                MoveToMonitor(hwnd, targetMonitor);
+                // Not shown yet, or closed after we moved it
+                if (stopwatch.Elapsed > WaitForWindow || moves > 0)
+                {
+                    timer.Stop();
+                }
+
+                return;
             }
-            else if (stopwatch.Elapsed > WaitForWindow)
+
+            GetWindowRect(hwnd, out RECT rect);
+            stableTicks = rect.Equals(lastRect) ? stableTicks + 1 : 0;
+            lastRect = rect;
+
+            bool onTarget = MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */) == targetMonitor;
+            if (!onTarget && stableTicks >= StableTicksBeforeMove)
+            {
+                MoveToMonitor(hwnd, targetMonitor);
+                moves++;
+                stableTicks = 0;
+            }
+
+            if (stopwatch.Elapsed > WaitForWindow + TimeSpan.FromMilliseconds(500) || moves > 3)
             {
                 timer.Stop();
-                ShellLogger.Debug("ShellFlyouts: Panel did not appear");
             }
         };
         timer.Start();
     }
+
+    // ~100 ms without moving: the panel has finished its opening animation
+    private const int StableTicksBeforeMove = 6;
 
     /// <summary>
     /// Keeps the panel's position relative to the bottom-right corner of the work area, on another monitor.
@@ -76,7 +101,12 @@ public static class ShellFlyouts
         SetWindowPos(hwnd, IntPtr.Zero, x, y, rect.Right - rect.Left, height, 0x0004 /* NOZORDER */ | 0x0010 /* NOACTIVATE */);
     }
 
-    private static IntPtr FindQuickSettings() => FindVisible(hwnd => ClassOf(hwnd) == "ControlCenterWindow");
+    // Quick Settings reports itself as cloaked even while shown, so look for it as the foreground window
+    private static IntPtr FindQuickSettings()
+    {
+        IntPtr foreground = GetForegroundWindow();
+        return foreground != IntPtr.Zero && ClassOf(foreground) == "ControlCenterWindow" ? foreground : IntPtr.Zero;
+    }
 
     private static IntPtr FindNotificationCenter() => FindVisible(hwnd =>
     {
@@ -155,6 +185,7 @@ public static class ShellFlyouts
     }
 
     [DllImport("user32.dll")] private static extern bool EnumWindows(EnumWindowsProc proc, IntPtr lParam);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder name, int max);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
