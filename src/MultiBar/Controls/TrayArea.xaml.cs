@@ -6,6 +6,7 @@ using System.ComponentModel;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -47,6 +48,16 @@ public partial class TrayArea : UserControl
     public TrayArea()
     {
         InitializeComponent();
+
+        // Centered above the chevron, floating 12 px above the bar (the chevron starts 4 px below the bar's top)
+        OverflowPopup.CustomPopupPlacementCallback = (popupSize, targetSize, _) =>
+        {
+            double scale = PresentationSource.FromVisual(this)?.CompositionTarget.TransformToDevice.M11 ?? 1;
+            return new[]
+            {
+                new CustomPopupPlacement(new Point((targetSize.Width - popupSize.Width) / 2, -popupSize.Height - 16 * scale), PopupPrimaryAxis.Horizontal)
+            };
+        };
         _outsideClickWatcher.Tick += OutsideClickWatcher_Tick;
     }
 
@@ -140,10 +151,15 @@ public partial class TrayArea : UserControl
 
     private void OverflowPopup_Opened(object? sender, EventArgs e)
     {
+        if (PresentationSource.FromVisual(OverflowPopup.Child) is System.Windows.Interop.HwndSource source)
+        {
+            MultiBar.Theming.Win11Backdrop.ApplyAcrylic(source, !MultiBar.Theming.ThemeService.IsLightTheme);
+        }
+
         // Windows 11 flyouts slide up and fade in
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        OverflowSlide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(24, 0, TimeSpan.FromMilliseconds(250)) { EasingFunction = ease });
-        OverflowPanel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
+        OverflowSlide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(40, 0, TimeSpan.FromMilliseconds(250)) { EasingFunction = ease });
+        OverflowIcons.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)));
         ChevronRotation.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(180, TimeSpan.FromMilliseconds(200)) { EasingFunction = ease });
         _outsideClickWatcher.Start();
     }

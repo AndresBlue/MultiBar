@@ -28,6 +28,9 @@ namespace MultiBar.Spikes
                     case "flyouts": Flyouts(); break;
                     case "flyouts2": FlyoutAlternatives(); break;
                     case "windows": Console.WriteLine(string.Join(Environment.NewLine, WindowProbe.ListTopLevelWindows())); break;
+                    case "qsprepos":
+                        QuickSettingsPreposition();
+                        break;
                     case "panels":
                         PanelsOnSecondary();
                         break;
@@ -252,6 +255,30 @@ namespace MultiBar.Spikes
                 WindowProbe.PressEscape();
                 Thread.Sleep(900);
             }
+        }
+
+        // Moves the (hidden) Quick Settings window onto the secondary monitor before opening it
+        private static void QuickSettingsPreposition()
+        {
+            Screen secondary = Screen.AllScreens.First(s => !s.Primary);
+            IntPtr hwnd = WindowProbe.FindByClass("ControlCenterWindow");
+            Console.WriteLine($"ControlCenterWindow before: {WindowProbe.Describe(hwnd)} visible={WindowProbe.IsVisible(hwnd)}");
+            if (hwnd == IntPtr.Zero)
+            {
+                return;
+            }
+
+            WindowProbe.MoveBy(hwnd, secondary.Bounds.Left);
+            Console.WriteLine($"after pre-move: {WindowProbe.Describe(hwnd)}");
+
+            ShellHelper.ShowActionCenter();
+            for (int i = 1; i <= 8; i++)
+            {
+                Thread.Sleep(100);
+                Console.WriteLine($"  t={i * 100}ms: {WindowProbe.Describe(hwnd)} fg={WindowProbe.Foreground == hwnd}");
+            }
+
+            WindowProbe.PressEscape();
         }
 
         // Opens Quick Settings and Notification Center through ShellFlyouts and tracks where their windows end up

@@ -60,9 +60,8 @@
                         </Path.Data>
                         <Path.Fill>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#FF8AE4FF" Offset="0" />
-                                <GradientStop Color="#FF36B4FF" Offset="0.55" />
-                                <GradientStop Color="#FF168FFF" Offset="1" />
+                                <GradientStop Color="#FF74EBFF" Offset="0" />
+                                <GradientStop Color="#FF149CF2" Offset="1" />
                             </LinearGradientBrush>
                         </Path.Fill>
                     </Path>
@@ -70,9 +69,10 @@
                 <Button x:Name="SearchButton" Style="{StaticResource TaskbarButtonStyle}" ToolTip="Buscar" Width="44" Click="SearchButton_Click">
                     <!-- Windows 11 search glyph: thick light ring with a dark lens and a round-capped handle -->
                     <Canvas Width="22" Height="22">
-                        <Ellipse Canvas.Left="1" Canvas.Top="1" Width="16" Height="16" StrokeThickness="2.2"
+                        <!-- Measured from the native button: 19 px ring (2.2 px stroke), handle reaching 22 px -->
+                        <Ellipse Canvas.Left="0" Canvas.Top="0" Width="19" Height="19" StrokeThickness="2.2"
                                  Stroke="{DynamicResource SearchStroke}" Fill="{DynamicResource SearchLens}" />
-                        <Line X1="14.6" Y1="14.6" X2="20" Y2="20" StrokeThickness="2.4" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                        <Line X1="16" Y1="16" X2="21" Y2="21" StrokeThickness="2.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                               Stroke="{DynamicResource SearchStroke}" />
                     </Canvas>
                 </Button>

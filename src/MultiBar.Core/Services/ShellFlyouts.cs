@@ -30,50 +30,45 @@ public static class ShellFlyouts
     {
         open();
 
-        // Quick Settings dismisses itself if it is moved while opening, so wait until the panel has been in the
-        // same place for a moment, move it, and keep checking briefly in case the shell puts it back
-        var stopwatch = Stopwatch.StartNew();
-        var timer = new DispatcherTimer(DispatcherPriority.Send) { Interval = TimeSpan.FromMilliseconds(15) };
-        RECT lastRect = default;
-        int stableTicks = 0;
-        int moves = 0;
-
-        timer.Tick += (_, _) =>
+        // Watch on a background thread at a high rate so the panel moves within a few milliseconds of appearing,
+        // before its opening animation is really visible; keep watching briefly in case the shell puts it back
+        Task.Run(() =>
         {
-            IntPtr hwnd = find();
-            if (hwnd == IntPtr.Zero)
+            var stopwatch = Stopwatch.StartNew();
+            TimeSpan? movedAt = null;
+            int moves = 0;
+
+            while (stopwatch.Elapsed < WaitForWindow && moves < 4)
             {
-                // Not shown yet, or closed after we moved it
-                if (stopwatch.Elapsed > WaitForWindow || moves > 0)
+                IntPtr hwnd = find();
+                if (hwnd == IntPtr.Zero)
                 {
-                    timer.Stop();
+                    if (movedAt != null)
+                    {
+                        // Closed after we moved it
+                        return;
+                    }
+
+                    Thread.Sleep(1);
+                    continue;
                 }
 
-                return;
-            }
+                if (MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */) != targetMonitor)
+                {
+                    MoveToMonitor(hwnd, targetMonitor);
+                    moves++;
+                    movedAt = stopwatch.Elapsed;
+                    ShellLogger.Debug($"ShellFlyouts: Moved panel to the bar's monitor after {stopwatch.ElapsedMilliseconds} ms");
+                }
+                else if (movedAt != null && stopwatch.Elapsed - movedAt > TimeSpan.FromMilliseconds(500))
+                {
+                    return;
+                }
 
-            GetWindowRect(hwnd, out RECT rect);
-            stableTicks = rect.Equals(lastRect) ? stableTicks + 1 : 0;
-            lastRect = rect;
-
-            bool onTarget = MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */) == targetMonitor;
-            if (!onTarget && stableTicks >= StableTicksBeforeMove)
-            {
-                MoveToMonitor(hwnd, targetMonitor);
-                moves++;
-                stableTicks = 0;
+                Thread.Sleep(movedAt == null ? 1 : 10);
             }
-
-            if (stopwatch.Elapsed > WaitForWindow + TimeSpan.FromMilliseconds(500) || moves > 3)
-            {
-                timer.Stop();
-            }
-        };
-        timer.Start();
+        });
     }
-
-    // ~100 ms without moving: the panel has finished its opening animation
-    private const int StableTicksBeforeMove = 6;
 
     /// <summary>
     /// Keeps the panel's position relative to the bottom-right corner of the work area, on another monitor.

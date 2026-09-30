@@ -22,6 +22,27 @@
                 </Trigger>
             </DataTemplate.Triggers>
         </DataTemplate>
+
+        <!-- Icons in the overflow flyout sit in a 40 x 40 grid, like Windows 11 -->
+        <DataTemplate x:Key="OverflowIconTemplate">
+            <Border x:Name="IconHost"
+                    Width="40" Height="40"
+                    CornerRadius="4"
+                    Background="Transparent"
+                    ToolTip="{Binding Title}"
+                    MouseEnter="Icon_MouseEnter"
+                    MouseLeave="Icon_MouseLeave"
+                    MouseMove="Icon_MouseMove"
+                    MouseDown="Icon_MouseDown"
+                    MouseUp="Icon_MouseUp">
+                <Image Source="{Binding Icon}" Width="16" Height="16" RenderOptions.BitmapScalingMode="HighQuality" />
+            </Border>
+            <DataTemplate.Triggers>
+                <Trigger SourceName="IconHost" Property="IsMouseOver" Value="True">
+                    <Setter TargetName="IconHost" Property="Background" Value="{DynamicResource TaskbarButtonHover}" />
+                </Trigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
     </UserControl.Resources>
 
     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -35,23 +56,19 @@
                 </TextBlock.RenderTransform>
             </TextBlock>
         </Button>
-        <Popup x:Name="OverflowPopup" PlacementTarget="{Binding ElementName=OverflowButton}" Placement="Top"
-               StaysOpen="True" AllowsTransparency="True" PopupAnimation="None" VerticalOffset="4"
+        <!-- Windowed (not layered) popup, so DWM can give it the system acrylic, rounded corners and shadow -->
+        <Popup x:Name="OverflowPopup" PlacementTarget="{Binding ElementName=OverflowButton}" Placement="Custom"
+               StaysOpen="True" AllowsTransparency="False" PopupAnimation="None"
                Opened="OverflowPopup_Opened" Closed="OverflowPopup_Closed">
-            <Border x:Name="OverflowPanel" Margin="12" Padding="4" CornerRadius="8"
-                    Background="{DynamicResource FlyoutBackground}"
-                    BorderBrush="{DynamicResource FlyoutBorder}" BorderThickness="1"
+            <Border x:Name="OverflowPanel" Padding="6" Background="#01000000" ClipToBounds="True"
                     AllowDrop="True" DragOver="Overflow_DragOver" Drop="Overflow_Drop">
-                <Border.RenderTransform>
-                    <TranslateTransform x:Name="OverflowSlide" Y="0" />
-                </Border.RenderTransform>
-                <Border.Effect>
-                    <DropShadowEffect BlurRadius="16" ShadowDepth="2" Opacity="0.35" />
-                </Border.Effect>
-                <ItemsControl x:Name="OverflowIcons" ItemTemplate="{StaticResource TrayIconTemplate}" MinWidth="32" MinHeight="40">
+                <ItemsControl x:Name="OverflowIcons" ItemTemplate="{StaticResource OverflowIconTemplate}" MinWidth="40" MinHeight="40">
+                    <ItemsControl.RenderTransform>
+                        <TranslateTransform x:Name="OverflowSlide" Y="0" />
+                    </ItemsControl.RenderTransform>
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                            <WrapPanel MaxWidth="160" />
+                            <WrapPanel MaxWidth="200" />
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>

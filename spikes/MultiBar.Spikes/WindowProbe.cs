@@ -157,6 +157,17 @@ internal static class WindowProbe
     [DllImport("kernel32.dll")] private static extern uint GetCurrentThreadId();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool GetUserObjectInformation(IntPtr obj, int index, StringBuilder info, int length, out int needed);
 
+    public static IntPtr FindByClass(string className) => FindWindow(className, null);
+
+    public static bool IsVisible(IntPtr hwnd) => IsWindowVisible(hwnd);
+
+    public static void MoveBy(IntPtr hwnd, int dx)
+    {
+        GetWindowRect(hwnd, out RECT rc);
+        bool ok = SetWindowPos(hwnd, IntPtr.Zero, rc.Left + dx, rc.Top, 0, 0, 0x0001 | 0x0004 | 0x0010);
+        Console.WriteLine($"  MoveBy ok={ok} error={Marshal.GetLastWin32Error()}");
+    }
+
     public static bool IsFrontTrayOurs()
     {
         IntPtr tray = FindWindow("Shell_TrayWnd", null);

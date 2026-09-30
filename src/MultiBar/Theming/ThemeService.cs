@@ -24,9 +24,13 @@ public sealed class ThemeService
     /// </summary>
     public bool IsLight { get; private set; }
 
+    /// <summary>The last applied theme, for code that has no ThemeService instance at hand.</summary>
+    public static bool IsLightTheme { get; private set; }
+
     public void Apply()
     {
         IsLight = ReadDword("SystemUsesLightTheme") == 1;
+        IsLightTheme = IsLight;
         Color accent = ReadAccentColor();
 
         if (IsLight)
@@ -50,8 +54,8 @@ public sealed class ThemeService
             SetBrush("TaskbarBorder", Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
             SetBrush("FlyoutBackground", Color.FromRgb(0x2C, 0x2C, 0x2C));
             SetBrush("FlyoutBorder", Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
-            SetBrush("SearchStroke", Color.FromRgb(0xE3, 0xE3, 0xE3));
-            SetBrush("SearchLens", Color.FromRgb(0x36, 0x36, 0x36));
+            SetBrush("SearchStroke", Color.FromRgb(0xF0, 0xF0, 0xF0));
+            SetBrush("SearchLens", Color.FromRgb(0x2E, 0x2E, 0x2E));
         }
 
         SetBrush("AccentBrush", accent);

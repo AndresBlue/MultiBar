@@ -165,6 +165,8 @@ public partial class TaskbarWindow : AppBarWindow
     {
         if (!_quickSettingsWasOpen)
         {
+            // Like Start, shell panels may place themselves against the Shell_TrayWnd they find (ours)
+            _barManager.TrayHost?.HostOn(Handle, TimeSpan.FromSeconds(2));
             ShellFlyouts.ShowQuickSettings(Screen.HMonitor);
         }
     }
@@ -184,6 +186,7 @@ public partial class TaskbarWindow : AppBarWindow
     {
         if (!_notificationCenterWasOpen)
         {
+            _barManager.TrayHost?.HostOn(Handle, TimeSpan.FromSeconds(2));
             ShellFlyouts.ShowNotificationCenter(Screen.HMonitor);
         }
     }
