@@ -159,6 +159,27 @@ internal static class WindowProbe
 
     public static IntPtr FindByClass(string className) => FindWindow(className, null);
 
+    public static string DescribeSearchHostWindows()
+    {
+        var pids = new HashSet<uint>(Process.GetProcessesByName("SearchHost").Select(p => (uint)p.Id));
+        var parts = new List<string>();
+        IntPtr fg = GetForegroundWindow();
+        EnumWindows((hwnd, _) =>
+        {
+            GetWindowThreadProcessId(hwnd, out uint pid);
+            if (pids.Contains(pid) && GetWindowTextLength(hwnd) > 0)
+            {
+                GetWindowRect(hwnd, out RECT rc);
+                var cls = new StringBuilder(64);
+                GetClassName(hwnd, cls, cls.Capacity);
+                parts.Add($"[{cls} vis={IsWindowVisible(hwnd)} cloaked={IsCloaked(hwnd)} fg={hwnd == fg} {rc.Left},{rc.Top} {rc.Right - rc.Left}x{rc.Bottom - rc.Top}]");
+            }
+
+            return true;
+        }, IntPtr.Zero);
+        return string.Join(" ", parts);
+    }
+
     public static bool IsVisible(IntPtr hwnd) => IsWindowVisible(hwnd);
 
     public static void MoveBy(IntPtr hwnd, int dx)

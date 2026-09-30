@@ -60,7 +60,8 @@
         <Popup x:Name="OverflowPopup" PlacementTarget="{Binding ElementName=OverflowButton}" Placement="Custom"
                StaysOpen="True" AllowsTransparency="False" PopupAnimation="None"
                Opened="OverflowPopup_Opened" Closed="OverflowPopup_Closed">
-            <Border x:Name="OverflowPanel" Padding="6" Background="#01000000" ClipToBounds="True"
+            <!-- A strong tint over the acrylic, like the native flyout (the acrylic alone is too see-through) -->
+            <Border x:Name="OverflowPanel" Padding="6" Background="{DynamicResource FlyoutTint}" ClipToBounds="True"
                     AllowDrop="True" DragOver="Overflow_DragOver" Drop="Overflow_Drop">
                 <ItemsControl x:Name="OverflowIcons" ItemTemplate="{StaticResource OverflowIconTemplate}" MinWidth="40" MinHeight="40">
                     <ItemsControl.RenderTransform>

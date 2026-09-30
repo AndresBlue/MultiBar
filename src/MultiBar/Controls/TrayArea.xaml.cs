@@ -154,7 +154,15 @@ public partial class TrayArea : UserControl
         if (PresentationSource.FromVisual(OverflowPopup.Child) is System.Windows.Interop.HwndSource source)
         {
             MultiBar.Theming.Win11Backdrop.ApplyAcrylic(source, !MultiBar.Theming.ThemeService.IsLightTheme);
+            CenterOverChevron(source.Handle);
+
+            // Again once the flyout has its final size
+            IntPtr popupHwnd = source.Handle;
+            Dispatcher.BeginInvoke(() => CenterOverChevron(popupHwnd), System.Windows.Threading.DispatcherPriority.Loaded);
         }
+
+        // The chevron stays highlighted while its flyout is open, like the native one
+        OverflowButton.Background = (System.Windows.Media.Brush)FindResource("TaskbarButtonHover");
 
         // Windows 11 flyouts slide up and fade in
         var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
@@ -164,8 +172,33 @@ public partial class TrayArea : UserControl
         _outsideClickWatcher.Start();
     }
 
+    /// <summary>
+    /// Places the flyout exactly centered over the chevron, 12 px above the bar (WPF's placement is off by a
+    /// few pixels for windowed popups).
+    /// </summary>
+    private void CenterOverChevron(IntPtr popupHwnd)
+    {
+        if (PresentationSource.FromVisual(OverflowButton) == null || !GetWindowRect(popupHwnd, out RECT popup))
+        {
+            return;
+        }
+
+        double scale = PresentationSource.FromVisual(this)?.CompositionTarget.TransformToDevice.M11 ?? 1;
+        Point chevronTopLeft = OverflowButton.PointToScreen(new Point(0, 0));
+        Point chevronBottomRight = OverflowButton.PointToScreen(new Point(OverflowButton.ActualWidth, OverflowButton.ActualHeight));
+
+        int width = popup.Right - popup.Left;
+        int height = popup.Bottom - popup.Top;
+        int x = (int)Math.Round((chevronTopLeft.X + chevronBottomRight.X) / 2 - width / 2.0);
+        int barTop = (int)Math.Round(chevronTopLeft.Y - 4 * scale);
+        int y = barTop - (int)Math.Round(12 * scale) - height;
+
+        SetWindowPos(popupHwnd, IntPtr.Zero, x, y, 0, 0, 0x0001 /* NOSIZE */ | 0x0004 /* NOZORDER */ | 0x0010 /* NOACTIVATE */);
+    }
+
     private void OverflowPopup_Closed(object? sender, EventArgs e)
     {
+        OverflowButton.Background = System.Windows.Media.Brushes.Transparent;
         _outsideClickWatcher.Stop();
         ChevronRotation.BeginAnimation(RotateTransform.AngleProperty, new DoubleAnimation(0, TimeSpan.FromMilliseconds(200)));
         UpdateOverflowButton();
@@ -359,6 +392,12 @@ public partial class TrayArea : UserControl
     #endregion
 
     [StructLayout(LayoutKind.Sequential)]
+    private struct RECT
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
     private struct POINT
     {
         public int X;
@@ -366,6 +405,8 @@ public partial class TrayArea : UserControl
     }
 
     [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
+    [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] private static extern bool GetCursorPos(out POINT point);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(POINT point);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder name, int max);

@@ -47,6 +47,22 @@ public static class StartMenuLauncher
     }
 
     /// <summary>
+    /// Points the immersive launcher (Start and, in 24H2, Search share SearchHost) at a monitor without opening it.
+    /// </summary>
+    public static bool ConnectToMonitor(IntPtr hMonitor)
+    {
+        try
+        {
+            return GetLauncher(hMonitor) != null;
+        }
+        catch (Exception e)
+        {
+            ShellLogger.Warning($"StartMenuLauncher: Unable to connect the launcher to a monitor: {e.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Closes Start if it is open.
     /// </summary>
     public static void Dismiss()

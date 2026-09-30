@@ -28,6 +28,7 @@ public partial class TaskbarWindow : AppBarWindow
     private bool _openedStart;
     private bool _quickSettingsWasOpen;
     private bool _notificationCenterWasOpen;
+    private bool _searchWasOpen;
     private readonly MultiBar.SystemIcons.SystemIconsViewModel _systemIcons;
 
     public TaskbarWindow(ShellManager shellManager, AppBarScreen screen, string monitorKey, MonitorSettings monitorSettings, BarManager barManager)
@@ -149,10 +150,17 @@ public partial class TaskbarWindow : AppBarWindow
         e.Handled = true;
     }
 
+    private void SearchButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        _searchWasOpen = ShellFlyouts.IsSearchOpen;
+    }
+
     private void SearchButton_Click(object sender, RoutedEventArgs e)
     {
-        _barManager.TrayHost?.HostOn(Handle, TimeSpan.FromSeconds(1.5));
-        ManagedShell.Common.Helpers.ShellHelper.ShowStartSearchMenu();
+        if (!_searchWasOpen)
+        {
+            ShellFlyouts.ShowSearch(Screen.HMonitor);
+        }
     }
 
     private void SystemIconsButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

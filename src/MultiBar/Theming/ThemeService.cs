@@ -42,6 +42,7 @@ public sealed class ThemeService
             SetBrush("TaskbarBorder", Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
             SetBrush("FlyoutBackground", Color.FromRgb(0xF9, 0xF9, 0xF9));
             SetBrush("FlyoutBorder", Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
+            SetBrush("FlyoutTint", Color.FromArgb(0xE0, 0xF3, 0xF3, 0xF3));
             SetBrush("SearchStroke", Color.FromRgb(0x5C, 0x5C, 0x5C));
             SetBrush("SearchLens", Color.FromRgb(0xF2, 0xF2, 0xF2));
         }
@@ -54,6 +55,7 @@ public sealed class ThemeService
             SetBrush("TaskbarBorder", Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
             SetBrush("FlyoutBackground", Color.FromRgb(0x2C, 0x2C, 0x2C));
             SetBrush("FlyoutBorder", Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
+            SetBrush("FlyoutTint", Color.FromArgb(0xE0, 0x23, 0x23, 0x23));
             SetBrush("SearchStroke", Color.FromRgb(0xF0, 0xF0, 0xF0));
             SetBrush("SearchLens", Color.FromRgb(0x2E, 0x2E, 0x2E));
         }

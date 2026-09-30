@@ -28,6 +28,55 @@ namespace MultiBar.Spikes
                     case "flyouts": Flyouts(); break;
                     case "flyouts2": FlyoutAlternatives(); break;
                     case "windows": Console.WriteLine(string.Join(Environment.NewLine, WindowProbe.ListTopLevelWindows())); break;
+                    case "searchtimeline":
+                        {
+                            IntPtr host = IntPtr.Zero;
+                            foreach (var p in System.Diagnostics.Process.GetProcessesByName("SearchHost"))
+                            {
+                                Console.WriteLine($"SearchHost pid {p.Id}");
+                            }
+
+                            var sw = System.Diagnostics.Stopwatch.StartNew();
+                            ShellHelper.ShowStartSearchMenu();
+                            string last = "";
+                            while (sw.ElapsedMilliseconds < 3000)
+                            {
+                                string state = WindowProbe.DescribeSearchHostWindows() + " FG=" + WindowProbe.Describe(WindowProbe.Foreground).Split(" title=")[0];
+                                if (state != last)
+                                {
+                                    Console.WriteLine($"t={sw.ElapsedMilliseconds}ms {state}");
+                                    last = state;
+                                }
+
+                                Thread.Sleep(5);
+                            }
+
+                            WindowProbe.PressEscape();
+                        }
+
+                        break;
+                    case "search":
+                        {
+                            Screen secondary = Screen.AllScreens.First(s => !s.Primary);
+                            IntPtr target = WindowProbe.MonitorFromScreen(secondary);
+                            Console.WriteLine($"Win+S alone:");
+                            ShellHelper.ShowStartSearchMenu();
+                            Thread.Sleep(1200);
+                            Console.WriteLine($"  fg: {WindowProbe.Describe(WindowProbe.Foreground)}");
+                            WindowProbe.PressEscape();
+                            Thread.Sleep(900);
+
+                            Console.WriteLine($"ConnectToMonitor(secondary) + Win+S:");
+                            Console.WriteLine($"  connected={StartMenuLauncher.ConnectToMonitor(target)}");
+                            ShellHelper.ShowStartSearchMenu();
+                            Thread.Sleep(1200);
+                            IntPtr fg = WindowProbe.Foreground;
+                            Console.WriteLine($"  fg: {WindowProbe.Describe(fg)}");
+                            WindowProbe.TryMoveForeground(secondary.Bounds.Left);
+                            WindowProbe.PressEscape();
+                        }
+
+                        break;
                     case "qsprepos":
                         QuickSettingsPreposition();
                         break;

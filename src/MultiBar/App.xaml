@@ -16,6 +16,7 @@
         <SolidColorBrush x:Key="AccentBrush" Color="#FF4CC2FF" />
         <SolidColorBrush x:Key="FlyoutBackground" Color="#FF2C2C2C" />
         <SolidColorBrush x:Key="FlyoutBorder" Color="#33FFFFFF" />
+        <SolidColorBrush x:Key="FlyoutTint" Color="#E0232323" />
         <SolidColorBrush x:Key="SearchStroke" Color="#FFF0F0F0" />
         <SolidColorBrush x:Key="SearchLens" Color="#FF2E2E2E" />
 

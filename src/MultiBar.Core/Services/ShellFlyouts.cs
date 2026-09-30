@@ -22,6 +22,14 @@ public static class ShellFlyouts
     public static void ShowNotificationCenter(IntPtr targetMonitor) =>
         ShowAndMove(ShellHelper.ShowNotificationCenter, FindNotificationCenter, targetMonitor);
 
+    /// <summary>
+    /// Opens Windows Search (Win+S), which always opens on the primary monitor, and moves it to the bar's.
+    /// </summary>
+    public static void ShowSearch(IntPtr targetMonitor) =>
+        ShowAndMove(ShellHelper.ShowStartSearchMenu, FindSearch, targetMonitor);
+
+    public static bool IsSearchOpen => FindSearch() != IntPtr.Zero;
+
     public static bool IsQuickSettingsOpen => FindQuickSettings() != IntPtr.Zero;
 
     public static bool IsNotificationCenterOpen => FindNotificationCenter() != IntPtr.Zero;
@@ -94,6 +102,15 @@ public static class ShellFlyouts
         }
 
         SetWindowPos(hwnd, IntPtr.Zero, x, y, rect.Right - rect.Left, height, 0x0004 /* NOZORDER */ | 0x0010 /* NOACTIVATE */);
+    }
+
+    // Search (and Start) are hosted by SearchHost; the open one is the foreground window
+    private static IntPtr FindSearch()
+    {
+        IntPtr foreground = GetForegroundWindow();
+        return foreground != IntPtr.Zero && ClassOf(foreground) == "Windows.UI.Core.CoreWindow" && ProcessNameOf(foreground) == "SearchHost"
+            ? foreground
+            : IntPtr.Zero;
     }
 
     // Quick Settings reports itself as cloaked even while shown, so look for it as the foreground window
