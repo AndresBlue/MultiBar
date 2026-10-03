@@ -59,3 +59,8 @@ MultiBar.Spikes <monitors|mmtaskbar [--toggle]|start|flyouts|flyouts2|trayuia|wi
 - **Ventanas creadas con `EnsureHandle()`:** en `OnSourceInitialized`, `PresentationSource.FromVisual(this)` todavía es null. Hay que usar `HwndSource.FromHwnd(handle)`.
 - **Miniaturas:** `DwmRegisterThumbnail` sobre una ventana propia `WS_EX_NOACTIVATE`, así hacer clic en una miniatura no cambia la ventana activa. Aero Peek usa `DwmpActivateLivePreview` (ordinal 113) con la barra como ventana que llama; las barras y el flyout están excluidos de Peek.
 - **Pantalla completa por monitor:** `FullScreenHelper` de ManagedShell ya lo resuelve. La Herramienta Recortes abre una ventana a pantalla completa por monitor, y solo la barra de ese monitor se aparta.
+- **El Centro de notificaciones se reabre donde quedó su ventana.** Windows no la recoloca al abrirla, así que si MultiBar la movió al monitor 2, el reloj de la barra principal también la abría ahí.
+  - MultiBar la devuelve al monitor principal cuando se cierra, y al iniciar (por si quedó movida de una sesión anterior).
+  - Las ventanas de los paneles cerrados están "cloaked" y `EnumWindows` no las lista; `FindWindowEx` sí.
+- **WPF impide la opacidad por ventana:** quita `WS_EX_LAYERED` en `WM_STYLECHANGING` a las ventanas sin `AllowsTransparency`. Por eso el flyout de miniaturas anima la posición de la ventana (sube al aparecer, se desliza al cambiar de app) y desvanece el contenido WPF y la opacidad de las miniaturas de DWM; el acrílico no se puede desvanecer.
+- **Iconos que se reacomodan:** `SlideAnimator` compara la posición de cada botón tras cada pasada de layout y anima la diferencia con un `TranslateTransform` (técnica FLIP).
