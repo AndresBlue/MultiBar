@@ -64,3 +64,12 @@ MultiBar.Spikes <monitors|mmtaskbar [--toggle]|start|flyouts|flyouts2|trayuia|wi
   - Las ventanas de los paneles cerrados están "cloaked" y `EnumWindows` no las lista; `FindWindowEx` sí.
 - **WPF impide la opacidad por ventana:** quita `WS_EX_LAYERED` en `WM_STYLECHANGING` a las ventanas sin `AllowsTransparency`. Por eso el flyout de miniaturas anima la posición de la ventana (sube al aparecer, se desliza al cambiar de app) y desvanece el contenido WPF y la opacidad de las miniaturas de DWM; el acrílico no se puede desvanecer.
 - **Iconos que se reacomodan:** `SlideAnimator` compara la posición de cada botón tras cada pasada de layout y anima la diferencia con un `TranslateTransform` (técnica FLIP).
+- **Por qué "moría" la barra (2026-10-03):**
+  - No iniciaba con Windows: tras un reinicio nadie la abría.
+  - Se lanzaba desde una sesión de la app de Claude y se cerraba junto con esa app.
+  - Solución: copia instalada, registro de inicio hecho por la propia app y un proceso guardián (`Supervisor`).
+- **Consolas dentro de una app empaquetada (MSIX):** sus procesos escriben `HKCU` y las carpetas nuevas de `%LocalAppData%` en copias privadas del paquete.
+  - `MMTaskbarEnabled=0` escrito desde ahí nunca llegó al registro real; la barra nativa secundaria seguía activa hasta que la versión instalada lo cambió.
+  - Para ejecutar "de verdad" hay que lanzar a través del Explorador (`scripts/start-detached.ps1`).
+- **Una segunda instancia (`--exit`) guardaba la configuración por defecto al salir** y podía pisar la real. Ahora solo guarda quien llegó a cargarla.
+- **Códigos de salida:** 0 = cierre pedido; 2 = la app se cerró sin que nadie lo pidiera. El guardián relanza la barra con cualquier código distinto de 0.

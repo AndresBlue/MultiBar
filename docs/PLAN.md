@@ -242,7 +242,7 @@ Cada spike es una app de consola o WPF mínima dentro de `spikes/`. Su resultado
   9. Cambiar la escala de un monitor y el tema claro/oscuro → la barra se adapta.
   10. Un juego o video a pantalla completa en un secundario oculta solo esa barra.
 
-## Estado (2026-09-29)
+## Estado (2026-10-03)
 
 | Fase | Estado |
 |---|---|
@@ -253,5 +253,5 @@ Cada spike es una app de consola o WPF mínima dentro de `spikes/`. Su resultado
 | 4: Inicio y botones | ✅ Inicio en su monitor, Win+X, Buscar en su monitor. |
 | 5: Tray | ✅ Tray en convivencia, visibilidad de iconos como Windows, flyout nativo, arrastrar iconos. |
 | 6: Iconos de sistema y reloj | ✅ Red, volumen y batería; Configuración rápida y notificaciones en el monitor de la barra; mostrar escritorio. |
-| 7: Pulido | ✅ Fondo automático (igual que TranslucentTB o Windows), acrílico, transparente o sólido; se aparta ante apps a pantalla completa en su monitor. **Pendiente:** publicación/instalador. |
+| 7: Pulido | ✅ Fondo automático (igual que TranslucentTB o Windows), acrílico, transparente o sólido; se aparta ante apps a pantalla completa en su monitor; instalación con `scripts/install.ps1`, inicio con Windows y guardián que la relanza. |
 | 8: Opcional | ⏳ **Pendiente:** jump lists, auto-ocultar. |
