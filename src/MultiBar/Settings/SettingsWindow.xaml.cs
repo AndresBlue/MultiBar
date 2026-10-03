@@ -32,7 +32,7 @@ public partial class SettingsWindow : Window
 
         MonitorList.ItemsSource = _monitors;
         PrimaryOnlyCheckBox.IsChecked = settings.PrimaryTaskbarShowsOnlyPrimaryWindows;
-        AutoStartCheckBox.IsChecked = AutoStart.IsEnabled;
+        AutoStartCheckBox.IsChecked = settings.StartWithWindows;
         ThumbnailsCheckBox.IsChecked = settings.ShowThumbnails;
         BackgroundComboBox.SelectedItem = BackgroundComboBox.Items.OfType<System.Windows.Controls.ComboBoxItem>()
             .FirstOrDefault(item => (string)item.Tag == settings.BarBackground.ToString());
@@ -52,7 +52,7 @@ public partial class SettingsWindow : Window
         {
             _settings.BarBackground = Enum.Parse<BarBackgroundStyle>(style);
         }
-        AutoStart.SetEnabled(AutoStartCheckBox.IsChecked == true, Environment.ProcessPath!);
+        _settings.StartWithWindows = AutoStartCheckBox.IsChecked == true;
 
         ((App)Application.Current).ApplySettings();
         Close();
@@ -67,7 +67,7 @@ public partial class SettingsWindow : Window
     private void ExitButton_Click(object sender, RoutedEventArgs e)
     {
         Close();
-        Application.Current.Shutdown();
+        ((App)Application.Current).RequestExit();
     }
 
     public sealed class MonitorOption

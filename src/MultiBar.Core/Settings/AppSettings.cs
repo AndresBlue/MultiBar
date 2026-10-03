@@ -38,6 +38,12 @@ public sealed class AppSettings
     /// </summary>
     public Dictionary<string, bool> TrayIconPromotion { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Start MultiBar when the user signs in. Applied every time it starts, so the registration follows the
+    /// program if it is installed somewhere else.
+    /// </summary>
+    public bool StartWithWindows { get; set; } = true;
+
     /// <summary>How the bars draw their background.</summary>
     public BarBackgroundStyle BarBackground { get; set; } = BarBackgroundStyle.Automatic;
 

@@ -291,7 +291,7 @@ public partial class TaskbarWindow : AppBarWindow
 
     private void ExitMenuItem_Click(object sender, RoutedEventArgs e)
     {
-        Application.Current.Shutdown();
+        ((App)Application.Current).RequestExit();
     }
 
     protected override void CustomClosing()

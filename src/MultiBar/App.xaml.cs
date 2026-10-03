@@ -26,6 +26,11 @@ public partial class App : Application
     private PrimaryTaskbarFilter? _primaryTaskbarFilter;
     private SettingsWindow? _settingsWindow;
     private bool _restoreNativeTaskbarsOnExit;
+    private bool _exitRequested;
+    private bool _settingsLoaded;
+    private bool _debug;
+    private EventWaitHandle? _heartbeat;
+    private DispatcherTimer? _heartbeatTimer;
     private readonly SettingsStore _settingsStore = SettingsStore.CreateDefault();
     private AppSettings _settings = new();
 
@@ -43,18 +48,20 @@ public partial class App : Application
                 exitEvent.Dispose();
             }
 
-            Shutdown();
+            RequestExit();
             return;
         }
 
         if (e.Args.Contains("--exit"))
         {
             // Nothing running to close
-            Shutdown();
+            RequestExit();
             return;
         }
 
+        _debug = e.Args.Contains("--debug");
         ListenForExitRequest();
+        StartHeartbeat();
 
         AppLogging.Start(debug: e.Args.Contains("--debug"));
         if (e.Args.Contains("--debug"))
@@ -70,14 +77,16 @@ public partial class App : Application
             args.SetObserved();
         };
         _settings = _settingsStore.Load();
+        _settingsLoaded = true;
 
         if (e.Args.Contains("--restore"))
         {
             RestoreNativeTaskbars();
-            Shutdown();
+            RequestExit();
             return;
         }
 
+        ApplyAutoStart();
         EnsureNativeSecondaryTaskbarsOff();
 
         _themeService = new ThemeService(Resources);
@@ -110,9 +119,40 @@ public partial class App : Application
         Task.Run(ShellFlyouts.ReturnParkedPanelsToPrimary);
     }
 
+    /// <summary>
+    /// Closes MultiBar because the user asked to. Any other way out counts as a failure, and the supervisor
+    /// starts the bar again.
+    /// </summary>
+    public void RequestExit()
+    {
+        _exitRequested = true;
+        Shutdown();
+    }
+
+    protected override void OnSessionEnding(SessionEndingCancelEventArgs e)
+    {
+        // Logging off or shutting down Windows is a normal way to close
+        _exitRequested = true;
+        base.OnSessionEnding(e);
+    }
+
+    /// <summary>
+    /// Tells the supervisor every couple of seconds that the UI thread is responsive. That thread owns the hidden
+    /// tray window all apps talk to, so if it hangs the supervisor replaces this process.
+    /// </summary>
+    private void StartHeartbeat()
+    {
+        _heartbeat = new EventWaitHandle(false, EventResetMode.AutoReset, Supervisor.HeartbeatEventName);
+        _heartbeatTimer = new DispatcherTimer(TimeSpan.FromSeconds(2), DispatcherPriority.Normal, (_, _) => _heartbeat.Set(), Dispatcher);
+        _heartbeat.Set();
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
-        ShellLogger.Info("MultiBar exiting");
+        ShellLogger.Info(_exitRequested ? "MultiBar exiting" : "MultiBar exiting without being asked to");
+        e.ApplicationExitCode = _exitRequested ? ExitCodes.Intentional : ExitCodes.Unexpected;
+        _heartbeatTimer?.Stop();
+        _heartbeat?.Dispose();
 
         try
         {
@@ -120,7 +160,11 @@ public partial class App : Application
             _primaryTaskbarFilter?.Dispose();
             _shellManager?.AppBarManager.SignalGracefulShutdown();
             _shellManager?.Dispose();
-            _settingsStore.Save(_settings);
+            if (_settingsLoaded)
+            {
+                // Not for a second instance or "--exit", which never load them: saving would wipe the real settings
+                _settingsStore.Save(_settings);
+            }
 
             if (_restoreNativeTaskbarsOnExit)
             {
@@ -178,6 +222,7 @@ public partial class App : Application
     public void ApplySettings()
     {
         _settingsStore.Save(_settings);
+        ApplyAutoStart();
 
         if (_shellManager != null)
         {
@@ -195,6 +240,32 @@ public partial class App : Application
         }
 
         _barManager?.Reopen();
+    }
+
+    /// <summary>
+    /// Makes Windows start MultiBar at sign-in (or not), as the setting says. Development runs ("--debug") leave
+    /// the registration alone, so it keeps pointing at the installed program.
+    /// </summary>
+    private void ApplyAutoStart()
+    {
+        if (_debug || Environment.ProcessPath is not string path)
+        {
+            return;
+        }
+
+        try
+        {
+            if (AutoStart.Apply(_settings.StartWithWindows, path))
+            {
+                ShellLogger.Info(_settings.StartWithWindows
+                    ? $"App: Registered to start with Windows ({path})"
+                    : "App: No longer starts with Windows");
+            }
+        }
+        catch (Exception e) when (e is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            ShellLogger.Warning($"App: Unable to change the start-with-Windows registration: {e.Message}");
+        }
     }
 
     public void ShowSettings()
@@ -221,7 +292,7 @@ public partial class App : Application
         }
 
         _restoreNativeTaskbarsOnExit = true;
-        Shutdown();
+        RequestExit();
     }
 
     private void RestoreNativeTaskbars()
@@ -260,7 +331,7 @@ public partial class App : Application
         ThreadPool.RegisterWaitForSingleObject(exitEvent, (_, _) =>
         {
             ShellLogger.Info("App: Exit requested by another process");
-            Dispatcher.BeginInvoke(Shutdown);
+            Dispatcher.BeginInvoke(RequestExit);
         }, null, Timeout.Infinite, executeOnlyOnce: true);
     }
 

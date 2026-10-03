@@ -8,6 +8,10 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>MultiBar</AssemblyName>
     <RootNamespace>MultiBar</RootNamespace>
+    <!-- Program.Main decides between the supervisor and the WPF app (App.xaml also generates a Main) -->
+    <StartupObject>MultiBar.Program</StartupObject>
+    <!-- Only ship the framework's Spanish and English resources -->
+    <SatelliteResourceLanguages>en;es</SatelliteResourceLanguages>
     <!-- WPF Fluent (Windows 11) theme via Application.ThemeMode is still marked experimental -->
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
