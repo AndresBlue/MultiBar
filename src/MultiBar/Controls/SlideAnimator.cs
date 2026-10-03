@@ -24,6 +24,36 @@ public sealed class SlideAnimator
         _root = root;
     }
 
+    /// <summary>How far the element is drawn from where layout puts it, right now.</summary>
+    public static double OffsetOf(FrameworkElement element) => TransformOf(element).X;
+
+    /// <summary>Draws the element <paramref name="offset"/> away from its place at once (it follows the mouse).</summary>
+    public static void SetOffset(FrameworkElement element, double offset)
+    {
+        TranslateTransform transform = TransformOf(element);
+        transform.BeginAnimation(TranslateTransform.XProperty, null);
+        transform.X = offset;
+    }
+
+    /// <summary>Glides the element to <paramref name="offset"/> from its place, starting where it is drawn now.</summary>
+    public static void SlideTo(FrameworkElement element, double offset, double? from = null)
+    {
+        TranslateTransform transform = TransformOf(element);
+        transform.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(from ?? transform.X, offset, SlideTime) { EasingFunction = Ease });
+    }
+
+    private static TranslateTransform TransformOf(FrameworkElement element)
+    {
+        if (element.RenderTransform is not TranslateTransform { IsFrozen: false } transform)
+        {
+            transform = new TranslateTransform();
+            element.RenderTransform = transform;
+        }
+
+        return transform;
+    }
+
     /// <summary>
     /// Call after each layout pass with the elements to keep track of. Elements seen for the first time, and
     /// everything when the root itself is resized, are placed without animation.
@@ -47,15 +77,9 @@ public sealed class SlideAnimator
             double x = parent.TranslatePoint(LayoutInformation.GetLayoutSlot(element).TopLeft, _root).X;
             if (!rootResized && _positions.TryGetValue(element, out double previous) && Math.Abs(previous - x) >= 0.5)
             {
-                if (element.RenderTransform is not TranslateTransform { IsFrozen: false } transform)
-                {
-                    transform = new TranslateTransform();
-                    element.RenderTransform = transform;
-                }
-
-                // Start from where it is drawn right now (it may still be sliding) and settle on the new place
-                double from = previous + transform.X - x;
-                transform.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(from, 0, SlideTime) { EasingFunction = Ease });
+                // Start from where it is drawn right now (it may still be sliding, or the user dragged it there)
+                // and settle on the new place
+                SlideTo(element, 0, from: previous + OffsetOf(element) - x);
             }
 
             _positions[element] = x;

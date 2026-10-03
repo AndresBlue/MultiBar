@@ -24,6 +24,7 @@
                         PreviewMouseUp="TaskButton_PreviewMouseUp"
                         MouseEnter="TaskButton_MouseEnter"
                         MouseMove="TaskButton_MouseMove"
+                        PreviewMouseMove="TaskButton_PreviewMouseMove"
                         MouseLeave="TaskButton_MouseLeave"
                         ContextMenuOpening="TaskButton_ContextMenuOpening"
                         Loaded="TaskButton_Loaded"
@@ -54,22 +55,8 @@
                         </ContextMenu>
                     </Button.ContextMenu>
 
-                    <Grid x:Name="Root" Width="44" Height="40" Opacity="0" RenderTransformOrigin="0.5,0.5">
-                        <Grid.RenderTransform>
-                            <ScaleTransform x:Name="AppearScale" ScaleX="0.6" ScaleY="0.6" />
-                        </Grid.RenderTransform>
-                        <Grid.Triggers>
-                            <!-- New buttons pop in -->
-                            <EventTrigger RoutedEvent="Loaded">
-                                <BeginStoryboard>
-                                    <Storyboard>
-                                        <DoubleAnimation Storyboard.TargetName="Root" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.2" />
-                                        <DoubleAnimation Storyboard.TargetName="AppearScale" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.3" EasingFunction="{StaticResource SmoothEase}" />
-                                        <DoubleAnimation Storyboard.TargetName="AppearScale" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.3" EasingFunction="{StaticResource SmoothEase}" />
-                                    </Storyboard>
-                                </BeginStoryboard>
-                            </EventTrigger>
-                        </Grid.Triggers>
+                    <!-- New buttons pop in (played from code, once per app: see TaskButton_Loaded) -->
+                    <Grid x:Name="Root" Width="44" Height="40" RenderTransformOrigin="0.5,0.5">
 
                         <!-- Flashing (needs attention) background, as on Windows 11 -->
                         <Border x:Name="FlashBackground" CornerRadius="4" Background="#40F7630C" Opacity="0" />

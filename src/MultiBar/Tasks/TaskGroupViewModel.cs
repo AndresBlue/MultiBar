@@ -56,6 +56,9 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
 
     public bool IsPinned => _pin != null;
 
+    /// <summary>Set once the button has played its appearing animation, so moving it doesn't play it again.</summary>
+    public bool HasAppeared { get; set; }
+
     /// <summary>The app ID from the group key, when the app is identified by one (rather than by executable).</summary>
     public string? KeyAppId => Key.StartsWith("aumid:", StringComparison.Ordinal) ? Key.Substring("aumid:".Length) : null;
 

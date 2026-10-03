@@ -10,7 +10,8 @@ using MultiBar.Core.Tasks;
 namespace MultiBar.Tasks;
 
 /// <summary>
-/// The buttons of one bar: this monitor's pinned apps (in pin order), then other apps with windows on this monitor.
+/// The buttons of one bar: this monitor's pinned apps (in pin order), then other apps with windows on this monitor,
+/// unless the user dragged them somewhere else.
 /// </summary>
 public sealed class TaskListViewModel : IDisposable
 {
@@ -22,6 +23,9 @@ public sealed class TaskListViewModel : IDisposable
 
     // Reading a shortcut's AUMID touches the disk, so pin keys are resolved once
     private readonly Dictionary<PinnedItem, string> _pinKeys = new(ReferenceEqualityComparer.Instance);
+
+    // Keys of the buttons in the order shown, so buttons the user dragged stay where they were put
+    private List<string> _order = new();
 
     public TaskListViewModel(ManagedShell.WindowsTasks.Tasks tasks, IntPtr hMonitor, MonitorSettings monitorSettings,
         Action saveSettings, LaunchTracker? launchTracker)
@@ -82,6 +86,41 @@ public sealed class TaskListViewModel : IDisposable
     public int ImportWindowsPins()
     {
         return AddPins(PinResolver.ReadWindowsTaskbarPins());
+    }
+
+    /// <summary>
+    /// Moves a button to another place on the bar (the user dragged it). Pinned apps keep their order among
+    /// themselves across restarts; other apps keep their place while they stay open.
+    /// </summary>
+    public void Move(TaskGroupViewModel group, int newIndex)
+    {
+        int index = Groups.IndexOf(group);
+        newIndex = Math.Clamp(newIndex, 0, Groups.Count - 1);
+        if (index < 0 || index == newIndex)
+        {
+            return;
+        }
+
+        Groups.Move(index, newIndex);
+        _order = Groups.Select(g => g.Key).ToList();
+
+        // Pins in the order shown, then any that have no button of their own (duplicates of the same app)
+        List<PinnedItem> pins = Groups.Where(g => g.Pin != null).Select(g => g.Pin!).ToList();
+        pins.AddRange(_monitorSettings.Pins.Where(pin => !pins.Contains(pin)));
+        if (!pins.SequenceEqual(_monitorSettings.Pins))
+        {
+            _monitorSettings.Pins.Clear();
+            _monitorSettings.Pins.AddRange(pins);
+
+            try
+            {
+                _saveSettings();
+            }
+            catch (IOException e)
+            {
+                ShellLogger.Error("TaskList: Unable to save the pin order", e);
+            }
+        }
     }
 
     private int AddPins(IEnumerable<PinnedItem> candidates)
@@ -167,6 +206,10 @@ public sealed class TaskListViewModel : IDisposable
                 desired.Add((key, null, windows));
             }
         }
+
+        // Buttons keep the place they had (the user may have dragged them); new ones go to the end
+        desired = desired.OrderBy(d => _order.IndexOf(d.Key) is int place and >= 0 ? place : int.MaxValue).ToList();
+        _order = desired.Select(d => d.Key).ToList();
 
         var desiredKeys = new HashSet<string>(desired.Select(d => d.Key));
         foreach (TaskGroupViewModel stale in Groups.Where(g => !desiredKeys.Contains(g.Key)).ToList())

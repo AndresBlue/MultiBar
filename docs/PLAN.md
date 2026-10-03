@@ -249,7 +249,7 @@ Cada spike es una app de consola o WPF mínima dentro de `spikes/`. Su resultado
 | 0: Spikes | ✅ (ver SPIKES.md) |
 | 1: Esqueleto y AppBars | ✅ |
 | 2: Tareas por monitor | ✅ Agrupación como Windows, filtro de la barra principal, animaciones, miniaturas en vivo con Aero Peek. |
-| 3: Anclaje por monitor | ✅ Menú, arrastrar archivos o desde Inicio, importar, abrir en el monitor de la barra. |
+| 3: Anclaje por monitor | ✅ Menú, arrastrar archivos o desde Inicio, importar, abrir en el monitor de la barra, reordenar arrastrando. |
 | 4: Inicio y botones | ✅ Inicio en su monitor, Win+X, Buscar en su monitor. |
 | 5: Tray | ✅ Tray en convivencia, visibilidad de iconos como Windows, flyout nativo, arrastrar iconos. |
 | 6: Iconos de sistema y reloj | ✅ Red, volumen y batería; Configuración rápida y notificaciones en el monitor de la barra; mostrar escritorio. |

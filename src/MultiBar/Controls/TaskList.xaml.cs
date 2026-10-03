@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Threading;
 using ManagedShell.Interop;
 using MultiBar.Core.Tasks;
@@ -79,10 +80,153 @@ public partial class TaskList : UserControl
 
     private void TaskButton_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement button && GroupOf(sender) is TaskGroupViewModel group)
+        if (sender is not FrameworkElement button || GroupOf(sender) is not TaskGroupViewModel group)
         {
-            group.ButtonRectProvider = () => ScreenRectOf(button);
+            return;
         }
+
+        group.ButtonRectProvider = () => ScreenRectOf(button);
+
+        // New buttons pop in. Once per app: a button that is dragged to another place is loaded again
+        if (!group.HasAppeared && button is ContentControl { Content: FrameworkElement content })
+        {
+            group.HasAppeared = true;
+            var scale = new ScaleTransform(0.6, 0.6);
+            var ease = (IEasingFunction)FindResource("SmoothEase");
+            content.RenderTransform = scale;
+            content.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
+            scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(300)) { EasingFunction = ease });
+            scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(1, TimeSpan.FromMilliseconds(300)) { EasingFunction = ease });
+        }
+    }
+
+    // ---- Dragging a button along the bar to put it somewhere else, like on the Windows taskbar ----
+
+    /// <summary>How far (DIP) the mouse moves with the button down before the button starts following it.</summary>
+    private const double DragThreshold = 6;
+
+    private FrameworkElement? _pressedContainer;
+    private Point _pressPoint;
+    private bool _dragging;
+    private List<FrameworkElement> _dragContainers = new();
+    private int _dragIndex;
+    private int _dropIndex;
+    private double _slotWidth;
+
+    private FrameworkElement? ContainerOf(object button) =>
+        GroupOf(button) is TaskGroupViewModel group ? Buttons.ItemContainerGenerator.ContainerFromItem(group) as FrameworkElement : null;
+
+    private void TaskButton_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            _pressedContainer = null;
+        }
+
+        if (_dragging || _pressedContainer == null || Math.Abs(e.GetPosition(this).X - _pressPoint.X) < DragThreshold)
+        {
+            return;
+        }
+
+        _dragContainers = ButtonContainers.ToList();
+        _dragIndex = _dragContainers.IndexOf(_pressedContainer);
+        if (_dragIndex < 0)
+        {
+            _pressedContainer = null;
+            return;
+        }
+
+        _dropIndex = _dragIndex;
+        _slotWidth = _pressedContainer.ActualWidth;
+        _dragging = true;
+        Panel.SetZIndex(_pressedContainer, 1);
+
+        // Taking the mouse from the button also keeps the drag from ending in a click
+        CaptureMouse();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (!_dragging || _pressedContainer == null)
+        {
+            return;
+        }
+
+        // The button follows the mouse, within the row of buttons
+        int last = _dragContainers.Count - 1;
+        double offset = Math.Clamp(e.GetPosition(this).X - _pressPoint.X, -_dragIndex * _slotWidth, (last - _dragIndex) * _slotWidth);
+        SlideAnimator.SetOffset(_pressedContainer, offset);
+
+        int dropIndex = Math.Clamp((int)Math.Round(_dragIndex + offset / _slotWidth), 0, last);
+        if (dropIndex == _dropIndex)
+        {
+            return;
+        }
+
+        // The buttons it passes over step aside to show where it would land
+        _dropIndex = dropIndex;
+        for (int i = 0; i <= last; i++)
+        {
+            if (i != _dragIndex)
+            {
+                double aside = _dragIndex < i && i <= dropIndex ? -_slotWidth
+                    : dropIndex <= i && i < _dragIndex ? _slotWidth
+                    : 0;
+                SlideAnimator.SlideTo(_dragContainers[i], aside);
+            }
+        }
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        _pressedContainer = _dragging ? _pressedContainer : null;
+        if (_dragging)
+        {
+            EndDrag(drop: true);
+            e.Handled = true;
+        }
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (_dragging)
+        {
+            // Something else took the mouse (Alt+Tab, a dialog): put everything back
+            EndDrag(drop: false);
+        }
+    }
+
+    private void EndDrag(bool drop)
+    {
+        FrameworkElement? container = _pressedContainer;
+        _dragging = false;
+        _pressedContainer = null;
+        ReleaseMouseCapture();
+
+        if (container == null)
+        {
+            return;
+        }
+
+        Panel.SetZIndex(container, 0);
+
+        if (drop && _dropIndex != _dragIndex && ViewModel != null && container.DataContext is TaskGroupViewModel group)
+        {
+            // The layout animation settles every button from where it is drawn now into its new place
+            ViewModel.Move(group, _dropIndex);
+        }
+        else
+        {
+            foreach (FrameworkElement element in _dragContainers)
+            {
+                SlideAnimator.SlideTo(element, 0);
+            }
+        }
+
+        _dragContainers = new List<FrameworkElement>();
     }
 
     private void TaskButton_Unloaded(object sender, RoutedEventArgs e)
@@ -108,6 +252,8 @@ public partial class TaskList : UserControl
     private void TaskButton_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         GroupOf(sender)?.RecordPressState();
+        _pressedContainer = ContainerOf(sender);
+        _pressPoint = e.GetPosition(this);
 
         // Clicking a button closes its previews, which stay away until the mouse leaves it (as on Windows)
         _clickedButton = sender as FrameworkElement;
@@ -324,6 +470,12 @@ public partial class TaskList : UserControl
 
     private void TaskButton_PreviewMouseUp(object sender, MouseButtonEventArgs e)
     {
+        if (e.ChangedButton == MouseButton.Left && !_dragging)
+        {
+            // A plain click: nothing to drag any more
+            _pressedContainer = null;
+        }
+
         // Middle click opens another instance, like on the Windows taskbar
         if (e.ChangedButton == MouseButton.Middle && ViewModel != null)
         {
