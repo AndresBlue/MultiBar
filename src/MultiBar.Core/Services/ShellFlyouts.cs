@@ -45,6 +45,7 @@ public static class ShellFlyouts
             var stopwatch = Stopwatch.StartNew();
             TimeSpan? movedAt = null;
             int moves = 0;
+            IntPtr panel = IntPtr.Zero;
 
             while (stopwatch.Elapsed < WaitForWindow && moves < 4)
             {
@@ -54,13 +55,14 @@ public static class ShellFlyouts
                     if (movedAt != null)
                     {
                         // Closed after we moved it
-                        return;
+                        break;
                     }
 
                     Thread.Sleep(1);
                     continue;
                 }
 
+                panel = hwnd;
                 if (MonitorFromWindow(hwnd, 2 /* MONITOR_DEFAULTTONEAREST */) != targetMonitor)
                 {
                     MoveToMonitor(hwnd, targetMonitor);
@@ -70,12 +72,57 @@ public static class ShellFlyouts
                 }
                 else if (movedAt != null && stopwatch.Elapsed - movedAt > TimeSpan.FromMilliseconds(500))
                 {
-                    return;
+                    break;
                 }
 
                 Thread.Sleep(movedAt == null ? 1 : 10);
             }
+
+            if (panel != IntPtr.Zero)
+            {
+                ReturnToPrimaryWhenClosed(panel, find);
+            }
         });
+    }
+
+    /// <summary>
+    /// Some panels (the Notification Center) reopen wherever their window was left, so one moved to a bar's monitor
+    /// would also open there from Windows' own taskbar. Puts it back on the primary monitor once it closes.
+    /// </summary>
+    private static void ReturnToPrimaryWhenClosed(IntPtr panel, Func<IntPtr> find)
+    {
+        while (IsWindow(panel) && find() == panel)
+        {
+            Thread.Sleep(100);
+        }
+
+        ReturnToPrimary(panel);
+    }
+
+    private static void ReturnToPrimary(IntPtr panel)
+    {
+        IntPtr primary = MonitorFromPoint(default, 1 /* MONITOR_DEFAULTTOPRIMARY */);
+        if (IsWindow(panel) && MonitorFromWindow(panel, 2 /* MONITOR_DEFAULTTONEAREST */) != primary)
+        {
+            MoveToMonitor(panel, primary);
+            ShellLogger.Debug("ShellFlyouts: Returned panel to the primary monitor");
+        }
+    }
+
+    /// <summary>
+    /// Returns closed panels that an earlier run left on a secondary monitor (see <see cref="ReturnToPrimaryWhenClosed"/>).
+    /// </summary>
+    public static void ReturnParkedPanelsToPrimary()
+    {
+        // Closed panels are cloaked, and EnumWindows skips them; FindWindowEx doesn't
+        IntPtr hwnd = IntPtr.Zero;
+        while ((hwnd = FindWindowEx(IntPtr.Zero, hwnd, "Windows.UI.Core.CoreWindow", null)) != IntPtr.Zero)
+        {
+            if (IsCloaked(hwnd) && IsNotificationCenterWindow(hwnd))
+            {
+                ReturnToPrimary(hwnd);
+            }
+        }
     }
 
     /// <summary>
@@ -120,7 +167,9 @@ public static class ShellFlyouts
         return foreground != IntPtr.Zero && ClassOf(foreground) == "ControlCenterWindow" ? foreground : IntPtr.Zero;
     }
 
-    private static IntPtr FindNotificationCenter() => FindVisible(hwnd =>
+    private static IntPtr FindNotificationCenter() => FindVisible(IsNotificationCenterWindow);
+
+    private static bool IsNotificationCenterWindow(IntPtr hwnd)
     {
         if (ClassOf(hwnd) != "Windows.UI.Core.CoreWindow" || ProcessNameOf(hwnd) != "ShellExperienceHost")
         {
@@ -130,7 +179,7 @@ public static class ShellFlyouts
         // A tall, narrow panel (the calendar/notifications column), not other ShellExperienceHost surfaces
         GetWindowRect(hwnd, out RECT rect);
         return rect.Right - rect.Left < 700 && rect.Bottom - rect.Top > 400;
-    });
+    }
 
     private static IntPtr FindVisible(Func<IntPtr, bool> predicate)
     {
@@ -201,7 +250,16 @@ public static class ShellFlyouts
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hWnd, StringBuilder name, int max);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+    [StructLayout(LayoutKind.Sequential)]
+    private struct POINT
+    {
+        public int X, Y;
+    }
+
     [DllImport("user32.dll")] private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+    [DllImport("user32.dll")] private static extern IntPtr MonitorFromPoint(POINT point, uint flags);
+    [DllImport("user32.dll")] private static extern bool IsWindow(IntPtr hWnd);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? className, string? title);
     [DllImport("user32.dll")] private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO info);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hWnd, out RECT rect);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int x, int y, int cx, int cy, uint flags);

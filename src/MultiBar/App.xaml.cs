@@ -105,6 +105,9 @@ public partial class App : Application
         _barManager = new BarManager(_shellManager, _settings, _settingsStore, _themeService);
         _barManager.BarsReopened += (_, _) => _primaryTaskbarFilter?.ReevaluateAll();
         _barManager.Open();
+
+        // Off the UI thread: it owns the hidden tray window, so it must not block on other processes' windows
+        Task.Run(ShellFlyouts.ReturnParkedPanelsToPrimary);
     }
 
     protected override void OnExit(ExitEventArgs e)
