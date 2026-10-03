@@ -23,6 +23,7 @@
                         PreviewMouseLeftButtonDown="TaskButton_PreviewMouseLeftButtonDown"
                         PreviewMouseUp="TaskButton_PreviewMouseUp"
                         MouseEnter="TaskButton_MouseEnter"
+                        MouseMove="TaskButton_MouseMove"
                         MouseLeave="TaskButton_MouseLeave"
                         ContextMenuOpening="TaskButton_ContextMenuOpening"
                         Loaded="TaskButton_Loaded"

@@ -74,6 +74,16 @@ public partial class ThumbnailFlyout : Window
 
     public TaskGroupViewModel? Group => _group;
 
+    /// <summary>The flyout's rectangle on screen, in pixels.</summary>
+    public NativeMethods.Rect ScreenBounds
+    {
+        get
+        {
+            NativeMethods.GetWindowRect(Handle, out NativeMethods.Rect rect);
+            return rect;
+        }
+    }
+
     /// <summary>The theme the backdrop was created for.</summary>
     public bool IsLightTheme { get; } = ThemeService.IsLightTheme;
 
