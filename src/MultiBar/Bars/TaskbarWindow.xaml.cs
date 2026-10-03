@@ -34,6 +34,7 @@ public partial class TaskbarWindow : AppBarWindow
     private bool _notificationCenterWasOpen;
     private bool _searchWasOpen;
     private readonly MultiBar.SystemIcons.SystemIconsViewModel _systemIcons;
+    private readonly MultiBar.Controls.SlideAnimator _slides;
 
     public TaskbarWindow(ShellManager shellManager, AppBarScreen screen, string monitorKey, MonitorSettings monitorSettings, BarManager barManager)
         : base(shellManager.AppBarManager, shellManager.ExplorerHelper, shellManager.FullScreenHelper,
@@ -72,6 +73,10 @@ public partial class TaskbarWindow : AppBarWindow
         _systemIcons = new MultiBar.SystemIcons.SystemIconsViewModel(barManager.Audio, barManager.Network);
         SystemIconsButton.DataContext = _systemIcons;
         BatteryGlyph.Visibility = _systemIcons.HasBattery ? Visibility.Visible : Visibility.Collapsed;
+
+        // Icons glide to their new place when apps open or close
+        _slides = new MultiBar.Controls.SlideAnimator(RootBorder);
+        LayoutUpdated += Bar_LayoutUpdated;
 
         _clockTimer.Tick += (_, _) => UpdateClock();
         UpdateClock();
@@ -138,6 +143,11 @@ public partial class TaskbarWindow : AppBarWindow
                 SetResourceReference(BackgroundProperty, "TaskbarBackground");
                 break;
         }
+    }
+
+    private void Bar_LayoutUpdated(object? sender, EventArgs e)
+    {
+        _slides.Update(TaskListControl.ButtonContainers.Prepend(SearchButton).Prepend(StartButton));
     }
 
     private void UpdateClock()
@@ -286,6 +296,7 @@ public partial class TaskbarWindow : AppBarWindow
 
     protected override void CustomClosing()
     {
+        LayoutUpdated -= Bar_LayoutUpdated;
         TaskListControl.CloseThumbnails();
         _systemIcons.Dispose();
         _barManager.TrayPromotionChanged -= BarManager_TrayPromotionChanged;

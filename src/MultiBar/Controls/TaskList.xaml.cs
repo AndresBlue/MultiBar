@@ -58,6 +58,21 @@ public partial class TaskList : UserControl
     /// <summary>Show window previews when hovering a running app (otherwise a tooltip lists its windows).</summary>
     public bool ThumbnailsEnabled { get; set; } = true;
 
+    /// <summary>The elements laid out for each app button, in order (for layout animations).</summary>
+    public IEnumerable<FrameworkElement> ButtonContainers
+    {
+        get
+        {
+            foreach (object item in Buttons.Items)
+            {
+                if (Buttons.ItemContainerGenerator.ContainerFromItem(item) is FrameworkElement container)
+                {
+                    yield return container;
+                }
+            }
+        }
+    }
+
     private TaskListViewModel? ViewModel => DataContext as TaskListViewModel;
 
     private static TaskGroupViewModel? GroupOf(object sender) => (sender as FrameworkElement)?.DataContext as TaskGroupViewModel;
@@ -113,7 +128,7 @@ public partial class TaskList : UserControl
         bool previews = ThumbnailsEnabled && group.IsRunning;
         ToolTipService.SetIsEnabled(button, !previews);
 
-        if (_thumbnails?.IsVisible != true)
+        if (_thumbnails?.IsOpen != true)
         {
             if (previews)
             {
@@ -144,7 +159,7 @@ public partial class TaskList : UserControl
 
     private void TaskButton_MouseMove(object sender, MouseEventArgs e)
     {
-        if (_thumbnails?.IsVisible != true)
+        if (_thumbnails?.IsOpen != true)
         {
             return;
         }
@@ -186,7 +201,7 @@ public partial class TaskList : UserControl
         }
 
         _showThumbnailsTimer.Stop();
-        if (_thumbnails?.IsVisible == true)
+        if (_thumbnails?.IsOpen == true)
         {
             // Give the mouse time to reach the previews, or to come back
             _hideThumbnailsTimer.Stop();
@@ -205,7 +220,7 @@ public partial class TaskList : UserControl
     /// </summary>
     internal void DebugToggleThumbnails()
     {
-        if (_thumbnails?.IsVisible == true)
+        if (_thumbnails?.IsOpen == true)
         {
             HideThumbnails();
             return;
@@ -272,7 +287,7 @@ public partial class TaskList : UserControl
         _hideThumbnailsTimer.Stop();
         _previewButton = null;
         _aimOrigin = null;
-        if (_thumbnails?.IsVisible == true)
+        if (_thumbnails?.IsOpen == true)
         {
             _thumbnails.HideFlyout();
         }

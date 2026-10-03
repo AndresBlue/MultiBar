@@ -18,10 +18,12 @@
 
         <ItemsControl.ItemTemplate>
             <DataTemplate DataType="{x:Type controls:ThumbnailItem}">
-                <Border x:Name="Card" CornerRadius="6" Padding="8,2,2,8" Margin="2" Background="Transparent"
-                        MouseEnter="Card_MouseEnter" MouseLeave="Card_MouseLeave"
-                        MouseLeftButtonUp="Card_MouseLeftButtonUp" MouseUp="Card_MouseUp">
-                    <Grid Width="{Binding CardWidth}">
+                <Grid x:Name="Card" Margin="2" Background="Transparent"
+                      MouseEnter="Card_MouseEnter" MouseLeave="Card_MouseLeave"
+                      MouseLeftButtonUp="Card_MouseLeftButtonUp" MouseUp="Card_MouseUp">
+                    <!-- Hover highlight fades in and out, like the taskbar buttons -->
+                    <Border x:Name="CardHover" CornerRadius="6" Background="{DynamicResource TaskbarButtonHover}" Opacity="0" />
+                    <Grid Width="{Binding CardWidth}" Margin="8,2,2,8">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="32" />
                             <RowDefinition Height="Auto" />
@@ -67,12 +69,26 @@
                             <Image x:Name="FallbackIcon" Source="{Binding Icon}" Width="32" Height="32" Visibility="Collapsed" />
                         </Border>
                     </Grid>
-                </Border>
+                </Grid>
 
                 <DataTemplate.Triggers>
                     <Trigger SourceName="Card" Property="IsMouseOver" Value="True">
-                        <Setter TargetName="Card" Property="Background" Value="{DynamicResource TaskbarButtonHover}" />
-                        <Setter TargetName="CloseButton" Property="Opacity" Value="1" />
+                        <Trigger.EnterActions>
+                            <BeginStoryboard>
+                                <Storyboard>
+                                    <DoubleAnimation Storyboard.TargetName="CardHover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" />
+                                    <DoubleAnimation Storyboard.TargetName="CloseButton" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.12" />
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </Trigger.EnterActions>
+                        <Trigger.ExitActions>
+                            <BeginStoryboard>
+                                <Storyboard>
+                                    <DoubleAnimation Storyboard.TargetName="CardHover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                    <DoubleAnimation Storyboard.TargetName="CloseButton" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
+                                </Storyboard>
+                            </BeginStoryboard>
+                        </Trigger.ExitActions>
                     </Trigger>
                     <DataTrigger Binding="{Binding HasPreview}" Value="False">
                         <Setter TargetName="FallbackIcon" Property="Visibility" Value="Visible" />

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -39,6 +40,16 @@ public partial class ThumbnailFlyout : Window
     /// <summary>Outer margin of the card list (DIP); must match the XAML.</summary>
     private const double FlyoutChromeWidth = 2 * 6;
 
+    // Animations: the window rises into place while its content and previews fade in, glides to another app's
+    // button, and sinks back while fading out. (WPF refuses whole-window opacity on non-transparent windows, so the
+    // acrylic itself can't fade.)
+    private static readonly TimeSpan ShowTime = TimeSpan.FromMilliseconds(180);
+    private static readonly TimeSpan MoveTime = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan HideTime = TimeSpan.FromMilliseconds(110);
+    private const double ShowSlide = 14;
+    private const double HideSlide = 6;
+    private const double SwitchOpacity = 0.35;
+
     private readonly ObservableCollection<ThumbnailItem> _items = new();
     private readonly DispatcherTimer _refreshTimer = new() { Interval = TimeSpan.FromMilliseconds(250) };
     private readonly DispatcherTimer _peekTimer = new();
@@ -48,6 +59,14 @@ public partial class ThumbnailFlyout : Window
     private int _barTop;
     private ThumbnailItem? _peekCandidate;
     private bool _peeking;
+
+    private readonly Stopwatch _animationClock = new();
+    private TimeSpan _animationTime;
+    private Action? _animationCompleted;
+    private bool _animating;
+    private bool _closing;
+    private int _x, _y, _fromX, _fromY, _toX, _toY;
+    private double _opacity = 1, _fromOpacity, _toOpacity;
 
     /// <param name="barHandle">The bar that owns the flyout (kept visible during Peek).</param>
     /// <param name="monitorBounds">Bounds of the bar's monitor in pixels, so the window starts with its DPI.</param>
@@ -115,11 +134,15 @@ public partial class ThumbnailFlyout : Window
     /// </summary>
     public void ShowFor(TaskGroupViewModel group, int anchorCenterX, int barTop)
     {
-        if (_group == group && IsVisible && _anchorCenterX == anchorCenterX && _barTop == barTop)
+        if (_group == group && IsOpen && _anchorCenterX == anchorCenterX && _barTop == barTop)
         {
             // Back on the same button: keep what's shown (window changes rebuild it anyway)
             return;
         }
+
+        // Asked for again while fading out: stay
+        _closing = false;
+        _animationCompleted = null;
 
         if (_group != group)
         {
@@ -133,13 +156,126 @@ public partial class ThumbnailFlyout : Window
         Rebuild();
     }
 
-    public void HideFlyout()
+    /// <summary>Shown and not on its way out.</summary>
+    public bool IsOpen => IsVisible && !_closing;
+
+    public void HideFlyout(bool animate = true)
     {
         EndPeek();
         _refreshTimer.Stop();
+
+        if (!IsVisible || !animate)
+        {
+            FinishHide();
+        }
+        else if (!_closing)
+        {
+            _closing = true;
+            Animate(_x, _y + (int)Math.Round(HideSlide * DpiScale), 0, HideTime, FinishHide);
+        }
+    }
+
+    private void FinishHide()
+    {
+        StopAnimation();
+        _closing = false;
         DetachGroup();
         ClearItems();
         Hide();
+    }
+
+    /// <summary>
+    /// Moves the window to (<paramref name="x"/>, <paramref name="y"/>) and its content to
+    /// <paramref name="opacity"/> over <paramref name="time"/>, easing out from wherever they are now.
+    /// </summary>
+    private void Animate(int x, int y, double opacity, TimeSpan time, Action? completed = null)
+    {
+        _fromX = _x;
+        _fromY = _y;
+        _fromOpacity = _opacity;
+        _toX = x;
+        _toY = y;
+        _toOpacity = opacity;
+        _animationTime = time;
+        _animationCompleted = completed;
+        _animationClock.Restart();
+
+        if (!_animating)
+        {
+            _animating = true;
+            CompositionTarget.Rendering += Animation_Frame;
+        }
+    }
+
+    private void StopAnimation()
+    {
+        if (_animating)
+        {
+            _animating = false;
+            CompositionTarget.Rendering -= Animation_Frame;
+        }
+
+        _animationCompleted = null;
+    }
+
+    private void Animation_Frame(object? sender, EventArgs e)
+    {
+        double progress = Math.Min(1, _animationClock.Elapsed.TotalMilliseconds / _animationTime.TotalMilliseconds);
+        double eased = 1 - Math.Pow(1 - progress, 3);
+
+        int x = (int)Math.Round(_fromX + (_toX - _fromX) * eased);
+        int y = (int)Math.Round(_fromY + (_toY - _fromY) * eased);
+        if (x != _x || y != _y)
+        {
+            _x = x;
+            _y = y;
+            NativeMethods.SetWindowPos(Handle, IntPtr.Zero, x, y, 0, 0, (int)(NativeMethods.SetWindowPosFlags.SWP_NOSIZE |
+                NativeMethods.SetWindowPosFlags.SWP_NOZORDER | NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE));
+        }
+
+        // The content settles a little before the window does, so the card isn't seen empty
+        double fade = 1 - Math.Pow(1 - Math.Min(1, progress * 1.5), 3);
+        SetOpacity(_fromOpacity + (_toOpacity - _fromOpacity) * fade);
+
+        if (progress >= 1)
+        {
+            Action? completed = _animationCompleted;
+            StopAnimation();
+            completed?.Invoke();
+        }
+    }
+
+    /// <summary>Opacity of the cards and of the DWM previews drawn over them.</summary>
+    private void SetOpacity(double opacity)
+    {
+        if (opacity == _opacity)
+        {
+            return;
+        }
+
+        _opacity = opacity;
+        Items.Opacity = opacity;
+
+        var props = new NativeMethods.DWM_THUMBNAIL_PROPERTIES
+        {
+            dwFlags = NativeMethods.DWM_TNP_OPACITY,
+            opacity = (byte)Math.Round(opacity * 255)
+        };
+        foreach (ThumbnailItem item in _items)
+        {
+            if (item.Thumbnail != IntPtr.Zero)
+            {
+                NativeMethods.DwmUpdateThumbnailProperties(item.Thumbnail, ref props);
+            }
+        }
+    }
+
+    private void SetBounds(int x, int y, int width, int height)
+    {
+        _x = x;
+        _y = y;
+        NativeMethods.SetWindowPos(Handle, (IntPtr)NativeMethods.WindowZOrder.HWND_TOPMOST, x, y, width, height,
+            (int)NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE);
     }
 
     private void DetachGroup()
@@ -156,7 +292,7 @@ public partial class ThumbnailFlyout : Window
         // Rebuild after the collection change completes
         Dispatcher.BeginInvoke(() =>
         {
-            if (_group != null && IsVisible)
+            if (_group != null && IsOpen)
             {
                 Rebuild();
             }
@@ -186,13 +322,8 @@ public partial class ThumbnailFlyout : Window
             _items.Add(item);
         }
 
-        Relayout();
-
-        if (!IsVisible)
-        {
-            Show();
-            _refreshTimer.Start();
-        }
+        Relayout(contentChanged: true);
+        _refreshTimer.Start();
 
         // Containers are fully arranged once shown; place the previews again then
         Dispatcher.BeginInvoke(UpdateThumbnails, DispatcherPriority.Loaded);
@@ -220,9 +351,10 @@ public partial class ThumbnailFlyout : Window
     }
 
     /// <summary>
-    /// Sizes the previews (shrinking them if they don't fit on the monitor), then sizes and places the window.
+    /// Sizes the previews (shrinking them if they don't fit on the monitor), then sizes the window and animates it
+    /// into place. <paramref name="contentChanged"/> also fades the new content in.
     /// </summary>
-    private void Relayout()
+    private void Relayout(bool contentChanged)
     {
         double scale = DpiScale;
         System.Drawing.Rectangle workArea = System.Windows.Forms.Screen.FromPoint(new System.Drawing.Point(_anchorCenterX, _barTop - 1)).WorkingArea;
@@ -256,10 +388,30 @@ public partial class ThumbnailFlyout : Window
         x = Math.Max(workArea.Left + margin, Math.Min(x, workArea.Right - margin - width));
         int y = _barTop - (int)Math.Round(GapAboveBar * scale) - height;
 
-        NativeMethods.SetWindowPos(Handle, (IntPtr)NativeMethods.WindowZOrder.HWND_TOPMOST, x, y, width, height,
-            (int)NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE);
-        UpdateLayout();
-        UpdateThumbnails();
+        if (!IsVisible)
+        {
+            // Rise into place while fading in
+            SetBounds(x, y + (int)Math.Round(ShowSlide * scale), width, height);
+            SetOpacity(0);
+            UpdateLayout();
+            UpdateThumbnails();
+            Show();
+            Animate(x, y, 1, ShowTime);
+        }
+        else
+        {
+            // Already open (another app, or its windows changed): resize around where it is now, then glide over
+            NativeMethods.GetWindowRect(Handle, out NativeMethods.Rect current);
+            SetBounds((current.Left + current.Right) / 2 - width / 2, current.Bottom - height, width, height);
+            if (contentChanged)
+            {
+                SetOpacity(Math.Min(_opacity, SwitchOpacity));
+            }
+
+            UpdateLayout();
+            UpdateThumbnails();
+            Animate(x, y, 1, MoveTime);
+        }
     }
 
     /// <summary>Points each DWM preview at its slot in the card.</summary>
@@ -278,7 +430,7 @@ public partial class ThumbnailFlyout : Window
             {
                 dwFlags = NativeMethods.DWM_TNP_VISIBLE | NativeMethods.DWM_TNP_RECTDESTINATION |
                           NativeMethods.DWM_TNP_OPACITY | NativeMethods.DWM_TNP_SOURCECLIENTAREAONLY,
-                opacity = 255,
+                opacity = (byte)Math.Round(_opacity * 255),
                 fSourceClientAreaOnly = false
             };
 
@@ -329,7 +481,7 @@ public partial class ThumbnailFlyout : Window
 
         if (changed)
         {
-            Relayout();
+            Relayout(contentChanged: false);
         }
     }
 
@@ -337,7 +489,7 @@ public partial class ThumbnailFlyout : Window
 
     private void Card_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (ItemOf(sender) is not ThumbnailItem item)
+        if (_closing || ItemOf(sender) is not ThumbnailItem item)
         {
             return;
         }
@@ -361,7 +513,7 @@ public partial class ThumbnailFlyout : Window
     private void Card_MouseUp(object sender, MouseButtonEventArgs e)
     {
         // Middle click closes the window, as on Windows
-        if (e.ChangedButton == MouseButton.Middle && ItemOf(sender) is ThumbnailItem item)
+        if (!_closing && e.ChangedButton == MouseButton.Middle && ItemOf(sender) is ThumbnailItem item)
         {
             EndPeek();
             item.Window.Close();
@@ -371,7 +523,7 @@ public partial class ThumbnailFlyout : Window
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)
     {
-        if (ItemOf(sender) is ThumbnailItem item)
+        if (!_closing && ItemOf(sender) is ThumbnailItem item)
         {
             EndPeek();
             item.Window.Close();
@@ -425,7 +577,7 @@ public partial class ThumbnailFlyout : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        HideFlyout();
+        HideFlyout(animate: false);
         base.OnClosed(e);
     }
 
