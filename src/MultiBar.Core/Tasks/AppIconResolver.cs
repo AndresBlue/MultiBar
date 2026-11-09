@@ -14,31 +14,38 @@ namespace MultiBar.Core.Tasks;
 /// </summary>
 public static class AppIconResolver
 {
-    private const int IconPixels = 48;
-
-    private static readonly ConcurrentDictionary<string, Task<ImageSource?>> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<(string GroupKey, int Pixels), Task<ImageSource?>> Cache = new();
 
     /// <summary>
-    /// Gets the app icon for a group key (see <see cref="AppIdentity"/>), or null if none can be found.
+    /// Gets the app icon for a group key (see <see cref="AppIdentity"/>) at exactly <paramref name="pixels"/>
+    /// square, or null if none can be found. Asking for the size it is drawn at lets Windows pick the icon's own
+    /// frame for that size, which is sharper than scaling a bigger one down.
     /// </summary>
-    public static Task<ImageSource?> GetIconAsync(string groupKey, string? appUserModelId, string? executablePath)
+    public static Task<ImageSource?> GetIconAsync(string groupKey, string? appUserModelId, string? executablePath, int pixels)
     {
-        return Cache.GetOrAdd(groupKey, _ => Task.Factory.StartNew(
-            () => Resolve(appUserModelId, executablePath),
+        return Cache.GetOrAdd((groupKey.ToUpperInvariant(), pixels), _ => Task.Factory.StartNew(
+            () => Resolve(appUserModelId, executablePath, pixels),
             CancellationToken.None, TaskCreationOptions.None, IconHelper.IconScheduler));
     }
 
     /// <summary>
-    /// Drops a cached icon so the next request resolves it again. An app updated while running (Discord) can
-    /// resolve to a blank placeholder until Windows catches up, so a closed app shouldn't keep that icon.
+    /// Drops a cached icon (at every size) so the next request resolves it again. An app updated while running
+    /// (Discord) can resolve to a blank placeholder until Windows catches up, so a closed app shouldn't keep that icon.
     /// </summary>
-    public static void Forget(string groupKey) => Cache.TryRemove(groupKey, out _);
+    public static void Forget(string groupKey)
+    {
+        string key = groupKey.ToUpperInvariant();
+        foreach ((string GroupKey, int Pixels) cached in Cache.Keys.Where(k => k.GroupKey == key))
+        {
+            Cache.TryRemove(cached, out _);
+        }
+    }
 
-    private static ImageSource? Resolve(string? appUserModelId, string? executablePath)
+    private static ImageSource? Resolve(string? appUserModelId, string? executablePath, int pixels)
     {
         if (!string.IsNullOrWhiteSpace(appUserModelId))
         {
-            ImageSource? appsFolderIcon = LoadShellItemIcon(@"shell:AppsFolder\" + appUserModelId);
+            ImageSource? appsFolderIcon = LoadShellItemIcon(@"shell:AppsFolder\" + appUserModelId, pixels);
             if (appsFolderIcon != null)
             {
                 return appsFolderIcon;
@@ -47,16 +54,16 @@ public static class AppIconResolver
 
         if (!string.IsNullOrWhiteSpace(executablePath) && File.Exists(executablePath))
         {
-            return LoadShellItemIcon(executablePath);
+            return LoadShellItemIcon(executablePath, pixels);
         }
 
         return null;
     }
 
     /// <summary>
-    /// Loads a shell item's icon at <see cref="IconPixels"/> through IShellItemImageFactory.
+    /// Loads a shell item's icon at <paramref name="pixels"/> square through IShellItemImageFactory.
     /// </summary>
-    public static ImageSource? LoadShellItemIcon(string parsingName)
+    public static ImageSource? LoadShellItemIcon(string parsingName, int pixels)
     {
         IntPtr hBitmap = IntPtr.Zero;
         try
@@ -69,8 +76,8 @@ public static class AppIconResolver
 
             try
             {
-                var size = new SIZE { cx = IconPixels, cy = IconPixels };
-                if (factory.GetImage(size, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, out hBitmap) != 0 || hBitmap == IntPtr.Zero)
+                var size = new SIZE { cx = pixels, cy = pixels };
+                if (factory.GetImage(size, SIIGBF_ICONONLY, out hBitmap) != 0 || hBitmap == IntPtr.Zero)
                 {
                     return null;
                 }
@@ -131,12 +138,30 @@ public static class AppIconResolver
             ReleaseDC(IntPtr.Zero, hdc);
         }
 
-        BitmapSource source = BitmapSource.Create(width, height, 96, 96, PixelFormats.Pbgra32, null, pixels, stride);
+        BitmapSource source = BitmapSource.Create(width, height, 96, 96, PixelFormatOf(pixels), null, pixels, stride);
         source.Freeze();
         return source;
     }
 
-    private const int SIIGBF_BIGGERSIZEOK = 0x1;
+    /// <summary>
+    /// The shell hands back premultiplied pixels for some icons and straight alpha for others (Chromium at 24 px).
+    /// Premultiplied colors never exceed their alpha, so any that does means straight alpha; drawn as premultiplied
+    /// it gives light, jagged edges.
+    /// </summary>
+    internal static PixelFormat PixelFormatOf(byte[] bgra)
+    {
+        for (int i = 0; i < bgra.Length; i += 4)
+        {
+            byte alpha = bgra[i + 3];
+            if (bgra[i] > alpha || bgra[i + 1] > alpha || bgra[i + 2] > alpha)
+            {
+                return PixelFormats.Bgra32;
+            }
+        }
+
+        return PixelFormats.Pbgra32;
+    }
+
     private const int SIIGBF_ICONONLY = 0x4;
 
     [StructLayout(LayoutKind.Sequential)]

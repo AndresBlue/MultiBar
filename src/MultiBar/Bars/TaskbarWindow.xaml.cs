@@ -55,7 +55,10 @@ public partial class TaskbarWindow : AppBarWindow
         Width = screen.Bounds.Width / systemScale;
         Height = BarHeight;
 
-        _taskList = new TaskListViewModel(shellManager.Tasks, screen.HMonitor, monitorSettings, barManager.SaveSettings, barManager.LaunchTracker);
+        // Task icons are 24 DIPs (TaskList.xaml); bars are rebuilt when a monitor's DPI changes
+        int iconPixels = (int)Math.Round(24 * BarManager.GetMonitorDpi(screen.HMonitor) / 96.0);
+        _taskList = new TaskListViewModel(shellManager.Tasks, screen.HMonitor, monitorSettings, barManager.SaveSettings,
+            barManager.LaunchTracker, iconPixels);
         TaskListControl.DataContext = _taskList;
         TaskListControl.ThumbnailsEnabled = barManager.Settings.ShowThumbnails;
 

@@ -317,7 +317,7 @@ public sealed class BarManager : IDisposable
             .ToList();
     }
 
-    private static uint GetMonitorDpi(IntPtr hMonitor)
+    internal static uint GetMonitorDpi(IntPtr hMonitor)
     {
         return GetDpiForMonitor(hMonitor, 0 /* MDT_EFFECTIVE_DPI */, out uint dpiX, out _) == 0 ? dpiX : 96;
     }

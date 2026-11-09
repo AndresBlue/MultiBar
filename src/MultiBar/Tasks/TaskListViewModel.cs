@@ -20,6 +20,7 @@ public sealed class TaskListViewModel : IDisposable
     private readonly MonitorSettings _monitorSettings;
     private readonly Action _saveSettings;
     private readonly LaunchTracker? _launchTracker;
+    private readonly int _iconPixels;
 
     // Reading a shortcut's AUMID touches the disk, so pin keys are resolved once
     private readonly Dictionary<PinnedItem, string> _pinKeys = new(ReferenceEqualityComparer.Instance);
@@ -28,9 +29,10 @@ public sealed class TaskListViewModel : IDisposable
     private List<string> _order = new();
 
     public TaskListViewModel(ManagedShell.WindowsTasks.Tasks tasks, IntPtr hMonitor, MonitorSettings monitorSettings,
-        Action saveSettings, LaunchTracker? launchTracker)
+        Action saveSettings, LaunchTracker? launchTracker, int iconPixels)
     {
         _hMonitor = hMonitor;
+        _iconPixels = iconPixels;
         _monitorSettings = monitorSettings;
         _saveSettings = saveSettings;
         _launchTracker = launchTracker;
@@ -226,7 +228,7 @@ public sealed class TaskListViewModel : IDisposable
             TaskGroupViewModel? group = Groups.FirstOrDefault(g => g.Key == key);
             if (group == null)
             {
-                group = new TaskGroupViewModel(key);
+                group = new TaskGroupViewModel(key, _iconPixels);
                 group.Launched += Group_Launched;
                 Groups.Insert(i, group);
             }

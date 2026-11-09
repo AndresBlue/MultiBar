@@ -6,7 +6,8 @@
                      Background="{DynamicResource TaskbarBackground}"
                      Foreground="{DynamicResource TaskbarForeground}"
                      FontFamily="{DynamicResource TaskbarFont}"
-                     FontSize="12">
+                     FontSize="12"
+                     UseLayoutRounding="True">
     <!-- Transparent background so right-clicks anywhere on the bar reach the context menu -->
     <Border x:Name="RootBorder" Background="Transparent" BorderBrush="{DynamicResource TaskbarBorder}" BorderThickness="0,1,0,0"
             AllowDrop="True" DragOver="Bar_DragOver" Drop="Bar_Drop">

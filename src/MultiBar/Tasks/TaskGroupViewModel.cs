@@ -22,9 +22,13 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
     private PinnedItem? _pin;
     private ApplicationWindow? _activeAtPress;
 
-    public TaskGroupViewModel(string key)
+    private readonly int _iconPixels;
+
+    /// <param name="iconPixels">Device pixels the button's icon is drawn at on this bar's monitor.</param>
+    public TaskGroupViewModel(string key, int iconPixels)
     {
         Key = key;
+        _iconPixels = iconPixels;
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -268,7 +272,7 @@ public sealed class TaskGroupViewModel : INotifyPropertyChanged, IDisposable
 
         _appIconRequested = true;
         Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
-        AppIconResolver.GetIconAsync(Key, aumid, path).ContinueWith(task =>
+        AppIconResolver.GetIconAsync(Key, aumid, path, _iconPixels).ContinueWith(task =>
         {
             if (task.Status == TaskStatus.RanToCompletion && task.Result != null)
             {
