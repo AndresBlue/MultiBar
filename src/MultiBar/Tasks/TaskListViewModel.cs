@@ -216,6 +216,7 @@ public sealed class TaskListViewModel : IDisposable
         {
             stale.Dispose();
             Groups.Remove(stale);
+            AppIconResolver.Forget(stale.Key);
         }
 
         for (int i = 0; i < desired.Count; i++)

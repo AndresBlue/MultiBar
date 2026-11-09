@@ -28,6 +28,12 @@ public static class AppIconResolver
             CancellationToken.None, TaskCreationOptions.None, IconHelper.IconScheduler));
     }
 
+    /// <summary>
+    /// Drops a cached icon so the next request resolves it again. An app updated while running (Discord) can
+    /// resolve to a blank placeholder until Windows catches up, so a closed app shouldn't keep that icon.
+    /// </summary>
+    public static void Forget(string groupKey) => Cache.TryRemove(groupKey, out _);
+
     private static ImageSource? Resolve(string? appUserModelId, string? executablePath)
     {
         if (!string.IsNullOrWhiteSpace(appUserModelId))
