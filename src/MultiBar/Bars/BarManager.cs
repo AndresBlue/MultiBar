@@ -38,6 +38,7 @@ public sealed class BarManager : IDisposable
     private List<ScreenState> _screenState = new();
     private readonly DispatcherTimer _appearanceDebounce = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private FileSystemWatcher? _translucentTbWatcher;
+    private MultiBar.Core.Services.WinKeyHook? _winKey;
 
     public BarManager(ShellManager shellManager, AppSettings settings, SettingsStore settingsStore, ThemeService themeService)
     {
@@ -182,6 +183,17 @@ public sealed class BarManager : IDisposable
 
         WatchTranslucentTb();
         OpenBars();
+
+        // The Windows key opens Start on the monitor the mouse is on, when that monitor has one of our bars
+        // (on the main monitor, or with Start already open to be closed, Windows handles it as usual)
+        _winKey = new MultiBar.Core.Services.WinKeyHook(() => BarUnderMouse() != null && !IsStartMenuOpen);
+        _winKey.Tapped += (_, _) => BarUnderMouse()?.ShowStartMenu();
+    }
+
+    private TaskbarWindow? BarUnderMouse()
+    {
+        string device = Screen.FromPoint(System.Windows.Forms.Cursor.Position).DeviceName;
+        return _bars.FirstOrDefault(bar => bar.Screen.DeviceName == device);
     }
 
     /// <summary>
@@ -333,6 +345,7 @@ public sealed class BarManager : IDisposable
     public void Dispose()
     {
         _appearanceDebounce.Stop();
+        _winKey?.Dispose();
         _translucentTbWatcher?.Dispose();
         _trayPromotionTimer.Stop();
         _displayChangeDebounce.Stop();

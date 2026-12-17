@@ -192,7 +192,8 @@ public partial class TaskList : UserControl
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         base.OnLostMouseCapture(e);
-        if (_dragging)
+        // LostMouseCapture bubbles: the button losing the mouse to us when the drag starts arrives here too
+        if (_dragging && e.OriginalSource == this)
         {
             // Something else took the mouse (Alt+Tab, a dialog): put everything back
             EndDrag(drop: false);
@@ -254,7 +255,6 @@ public partial class TaskList : UserControl
         GroupOf(sender)?.RecordPressState();
         _pressedContainer = ContainerOf(sender);
         _pressPoint = e.GetPosition(this);
-
         // Clicking a button closes its previews, which stay away until the mouse leaves it (as on Windows)
         _clickedButton = sender as FrameworkElement;
         _showThumbnailsTimer.Stop();
