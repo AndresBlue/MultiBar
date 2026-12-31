@@ -188,7 +188,7 @@ public partial class App : Application
 
     /// <summary>
     /// MultiBar replaces Explorer's secondary taskbars, so Windows' "Show my taskbar on all displays" must be off.
-    /// Explorer only applies that setting after a restart (see docs/SPIKES.md, spike 1).
+    /// Explorer only applies that setting after a restart (see docs/windows-internals.md).
     /// </summary>
     private void EnsureNativeSecondaryTaskbarsOff()
     {

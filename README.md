@@ -1,40 +1,80 @@
 # MultiBar
 
-Barra de tareas independiente para cada monitor secundario en Windows 11:
-botón Inicio, apps ancladas por monitor, botones de las ventanas de ese monitor,
-tray de notificaciones, iconos de sistema y reloj. Cada barra es un AppBar real.
+A real taskbar for each secondary monitor on Windows 11, with its own pinned apps, windows and tray.
 
-La barra nativa de Windows se mantiene en el monitor principal.
+Windows can repeat its taskbar on every display, but the copies share one set of pins and leave out the full tray. MultiBar replaces those copies. The taskbar on your main monitor stays the one from Windows.
 
-- Plan de ejecución: [docs/PLAN.md](docs/PLAN.md)
-- Resultados de las pruebas de concepto: [docs/SPIKES.md](docs/SPIKES.md)
+## What each bar does
 
-## Requisitos
-- Windows 11 (probado en 24H2 y 25H2)
-- SDK de .NET 10 (solo para compilar; la copia instalada es autocontenida)
+- **Its own pins.** Pin from a button's menu, or drop a shortcut or an app from Start on the bar. Drag to reorder. Pins are tied to the physical monitor, so they come back when you reconnect it.
+- **Only its own windows.** Move a window to another monitor and its button moves too. The Windows taskbar on the main monitor is filtered the same way (optional).
+- **Live previews** on hover, with Aero Peek, plus progress and badges on the buttons.
+- **The full tray.** Icons work both here and on the main taskbar, and their menus open next to the bar you clicked.
+- **Panels on the right monitor.** Start, search, quick settings and notifications open on the bar's monitor. So does the Windows key, when the mouse is there.
+- **Reserved space.** Bars are registered as AppBars, so maximized and snapped windows respect them.
+- **A matching background.** Follows the main taskbar, including TranslucentTB if you use it. Acrylic, transparent and solid are also available.
 
-## Instalar
+The interface is in Spanish only for now.
+
+## Install
+
+There are no prebuilt downloads yet. You need 64-bit Windows 11 and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (or newer) to build it; the installed copy doesn't need .NET.
+
 ```
+git clone https://github.com/AndresBlue/MultiBar.git
+cd MultiBar
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
-- Publica una versión Release en `%LocalAppData%\Programs\MultiBar`, crea el acceso directo del menú Inicio y la inicia.
-- Se usa igual para actualizar: cierra la versión que esté corriendo y la reemplaza.
-- `scripts\uninstall.ps1` la quita (la configuración en `%LocalAppData%\MultiBar` se conserva).
 
-## Cómo se mantiene en marcha
-- **Inicia con Windows.** La propia app se registra en `HKCU\...\Run` cada vez que arranca (ajuste "Iniciar MultiBar con Windows", activado por defecto).
-- **Guardián.** `MultiBar.exe` sin argumentos es un proceso liviano que lanza la barra (`MultiBar.exe --bar`) y la vuelve a lanzar si se cae, la matan o deja de responder por 30 s. Si la barra falla 5 veces en 2 minutos, espera 30 s entre intentos.
-- **Cierre a propósito.** "Salir de MultiBar", `MultiBar.exe --exit` o cerrar la sesión de Windows cierran también al guardián.
-- Registro del guardián: `%LocalAppData%\MultiBar\logs\Supervisor.log`.
+This installs to `%LocalAppData%\Programs\MultiBar`, adds a Start menu shortcut and starts the app. Run it again to update.
 
-## Compilar
+If Windows is showing its taskbar on all displays, MultiBar asks to turn that off the first time. Explorer has to restart for it, which closes open File Explorer windows.
+
+If you use DisplayFusion, turn its taskbar off first.
+
+## Uninstall
+
+First, if you want the Windows taskbars back on your other monitors, right-click a bar, open **Configuración de MultiBar** and choose **Restaurar barras nativas y salir**. Then:
+
+```
+powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1
+```
+
+Your settings stay in `%LocalAppData%\MultiBar`. Delete that folder to remove them too.
+
+## How it works
+
+MultiBar runs next to Explorer instead of replacing it. Its hidden tray window sits in front of Explorer's, takes a copy of each message and passes it on, so both trays keep working. Button progress is shared the same way.
+
+Because every app's tray messages go through MultiBar, a hang would affect more than the bar. `MultiBar.exe` is therefore a small supervisor that runs the bar as a second process, and starts it again if it crashes or stops responding for 30 seconds. Closing MultiBar yourself ends both.
+
+Much of this relies on Windows behavior that isn't documented. [docs/windows-internals.md](docs/windows-internals.md) records the findings behind it.
+
+## Limits
+
+- Windows updates can break the undocumented parts. Tested on 24H2 and 25H2.
+- Some apps don't announce their tray icon again when asked (NVIDIA App, for one). Restart them to see their icon on the bars.
+- Win+1 to Win+9 still belong to the main taskbar.
+- No jump lists or auto-hide.
+
+## Development
+
 ```
 dotnet build MultiBar.slnx
+dotnet test tests/MultiBar.Tests
 ```
 
-## Desarrollo
-- `scripts/dev-restart.sh` cierra MultiBar (instalado o de desarrollo), compila la versión Debug y la abre con `--debug`. Al terminar, `scripts\install.ps1` deja corriendo de nuevo la versión instalada.
-- Los scripts inician MultiBar a través del Explorador (`scripts/start-detached.ps1`), no como hijo de la consola. Una consola que corre dentro de una app empaquetada (por ejemplo, la app de Claude) ve copias privadas del registro y de `%LocalAppData%`, y sus procesos se cierran con ella.
-- Con `--debug`, el log detallado queda en `%LocalAppData%\MultiBar\logs\MultiBar.log`, y MultiBar no toca el registro de inicio con Windows.
-- Con `--debug`, activar el evento `Local\MultiBar.Debug.Thumbnails` muestra u oculta las miniaturas del primer botón con ventanas. Sirve para revisarlas sin mover el mouse.
-- `settings.json.bak`, junto a `settings.json`, guarda la configuración anterior al último cambio.
+| Path | Contents |
+|---|---|
+| `src/MultiBar` | WPF app: bars, controls, settings window |
+| `src/MultiBar.Core` | Monitors, pins, app grouping, shell integration |
+| `spikes` | Console probes for undocumented Windows behavior |
+| `external/ManagedShell` | Modified copy of ManagedShell |
+
+`scripts/dev-restart.sh` (Git Bash) closes the running copy, then builds and starts a debug one that logs to `%LocalAppData%\MultiBar\logs`. Run `install.ps1` to go back to the installed version.
+
+## Credits
+
+Built on [ManagedShell](https://github.com/cairoshell/ManagedShell), with parts ported from [RetroBar](https://github.com/dremin/RetroBar). See [NOTICE](NOTICE).
+
+Licensed under [Apache 2.0](LICENSE).

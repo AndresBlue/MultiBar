@@ -11,7 +11,7 @@ using MultiBar.Core.Monitors;
 using MultiBar.Core.Services;
 namespace MultiBar.Spikes
 {
-    // Phase 0 spikes: each command checks one risky assumption from docs/PLAN.md on this machine.
+    // Each command checks one assumption about undocumented Windows behavior on this machine (results: docs/windows-internals.md).
     internal static class Spikes
     {
         [STAThread]

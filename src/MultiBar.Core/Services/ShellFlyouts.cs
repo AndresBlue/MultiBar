@@ -9,7 +9,7 @@ namespace MultiBar.Core.Services;
 
 /// <summary>
 /// Opens Windows' Quick Settings and Notification Center, then moves them onto the bar's monitor.
-/// Windows always opens them on the primary monitor when a third-party app asks (docs/SPIKES.md, spike 5),
+/// Windows always opens them on the primary monitor when a third-party app asks (docs/windows-internals.md),
 /// but their windows can be moved.
 /// </summary>
 public static class ShellFlyouts
