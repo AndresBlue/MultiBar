@@ -18,15 +18,9 @@ The interface is in Spanish only for now.
 
 ## Install
 
-There are no prebuilt downloads yet. You need 64-bit Windows 11 and the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (or newer) to build it; the installed copy doesn't need .NET.
+Download `MultiBar-<version>-setup.exe` from [Releases](https://github.com/AndresBlue/MultiBar/releases) and run it. It needs 64-bit (x64) Windows 11, and neither .NET nor administrator rights. To update, run the new installer. There is also a portable zip.
 
-```
-git clone https://github.com/AndresBlue/MultiBar.git
-cd MultiBar
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1
-```
-
-This installs to `%LocalAppData%\Programs\MultiBar`, adds a Start menu shortcut and starts the app. Run it again to update.
+The files aren't signed by a known publisher, so Windows may warn before running them: **More info**, then **Run anyway**.
 
 If Windows is showing its taskbar on all displays, MultiBar asks to turn that off the first time. Explorer has to restart for it, which closes open File Explorer windows.
 
@@ -34,11 +28,7 @@ If you use DisplayFusion, turn its taskbar off first.
 
 ## Uninstall
 
-First, if you want the Windows taskbars back on your other monitors, right-click a bar, open **Configuración de MultiBar** and choose **Restaurar barras nativas y salir**. Then:
-
-```
-powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1
-```
+Uninstall it from Windows Settings, like any app. If MultiBar had turned off the Windows taskbars on your other monitors, it offers to bring them back.
 
 Your settings stay in `%LocalAppData%\MultiBar`. Delete that folder to remove them too.
 
@@ -70,6 +60,8 @@ dotnet test tests/MultiBar.Tests
 | `src/MultiBar.Core` | Monitors, pins, app grouping, shell integration |
 | `spikes` | Console probes for undocumented Windows behavior |
 | `external/ManagedShell` | Modified copy of ManagedShell |
+
+`scripts/install.ps1` builds MultiBar and installs it for you, without an installer; `scripts/uninstall.ps1` undoes it. `scripts/package.ps1` builds the installer and the portable zip in `artifacts`; it needs [Inno Setup 6](https://jrsoftware.org/isinfo.php).
 
 `scripts/dev-restart.sh` (Git Bash) closes the running copy, then builds and starts a debug one that logs to `%LocalAppData%\MultiBar\logs`. Run `install.ps1` to go back to the installed version.
 
