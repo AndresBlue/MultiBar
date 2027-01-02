@@ -184,6 +184,11 @@ public partial class TaskbarWindow : AppBarWindow
         ShowStartMenu();
     }
 
+    /// <summary>Starts an Alt+Tab between the windows on this bar's monitor.</summary>
+    public MultiBar.Controls.AltTabSwitcher CreateAltTabSwitcher(bool backwards) =>
+        new(_taskList.Groups.SelectMany(group => group.Windows.Select(window => (window, group.Icon))),
+            System.Windows.Forms.Screen.FromHandle(Handle).WorkingArea, backwards);
+
     /// <summary>Opens Start on this bar's monitor (its Start button, or the Windows key with the mouse here).</summary>
     public void ShowStartMenu()
     {

@@ -11,6 +11,7 @@ Windows can repeat its taskbar on every display, but the copies share one set of
 - **Live previews** on hover, with Aero Peek, plus progress and badges on the buttons.
 - **The full tray.** Icons work both here and on the main taskbar, and their menus open next to the bar you clicked.
 - **Panels on the right monitor.** Start, search, quick settings and notifications open on the bar's monitor. So does the Windows key, when the mouse is there.
+- **Alt+Tab per monitor.** It opens on the monitor the mouse is on and lists only that monitor's windows.
 - **Reserved space.** Bars are registered as AppBars, so maximized and snapped windows respect them.
 - **A matching background.** Follows the main taskbar, including TranslucentTB if you use it. Acrylic, transparent and solid are also available.
 

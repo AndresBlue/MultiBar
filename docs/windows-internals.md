@@ -9,6 +9,7 @@ What MultiBar relies on that Windows doesn't document. Most of it was found with
 - With `MMTaskbarEnabled=0`, the main taskbar shows the windows of all monitors. MultiBar removes the others with `ITaskbarList::DeleteTab` and adds them back when they return.
 - `AddTab` and `DeleteTab` send shell hook messages straight to the `TaskbandHWND` window. When running next to Explorer, that window must not be the shell hook window, or those requests look like real window events.
 - Chromium and Electron apps call `AddTab` themselves. The filter blocks this for windows on secondary monitors and checks again every 3 seconds.
+- Windows' Alt+Tab also leaves out windows removed with `DeleteTab`. MultiBar shows its own switcher when the mouse is on a monitor with a bar, and leaves Alt+Tab to Windows on the main one.
 
 ## Tray
 

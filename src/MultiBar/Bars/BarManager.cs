@@ -6,7 +6,9 @@ using System.Windows.Threading;
 using ManagedShell;
 using ManagedShell.AppBar;
 using ManagedShell.Common.Logging;
+using MultiBar.Controls;
 using MultiBar.Core.Monitors;
+using MultiBar.Core.Services;
 using MultiBar.Core.Settings;
 using MultiBar.Core.Theming;
 using MultiBar.Tasks;
@@ -38,7 +40,8 @@ public sealed class BarManager : IDisposable
     private List<ScreenState> _screenState = new();
     private readonly DispatcherTimer _appearanceDebounce = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private FileSystemWatcher? _translucentTbWatcher;
-    private MultiBar.Core.Services.WinKeyHook? _winKey;
+    private KeyboardHook? _keyboard;
+    private AltTabSwitcher? _altTab;
 
     public BarManager(ShellManager shellManager, AppSettings settings, SettingsStore settingsStore, ThemeService themeService)
     {
@@ -186,8 +189,56 @@ public sealed class BarManager : IDisposable
 
         // The Windows key opens Start on the monitor the mouse is on, when that monitor has one of our bars
         // (on the main monitor, or with Start already open to be closed, Windows handles it as usual)
-        _winKey = new MultiBar.Core.Services.WinKeyHook(() => BarUnderMouse() != null && !IsStartMenuOpen);
-        _winKey.Tapped += (_, _) => BarUnderMouse()?.ShowStartMenu();
+        // Alt+Tab likewise: Windows' own leaves out the windows PrimaryTaskbarFilter hides from the main taskbar
+        _keyboard = new KeyboardHook(
+            shouldTakeOverWin: () => BarUnderMouse() != null && !IsStartMenuOpen,
+            shouldTakeOverAltTab: () => BarUnderMouse() != null);
+        _keyboard.WinTapped += (_, _) => BarUnderMouse()?.ShowStartMenu();
+        _keyboard.AltTab += Keyboard_AltTab;
+    }
+
+    private void Keyboard_AltTab(object? sender, AltTabAction action)
+    {
+        switch (action)
+        {
+            case AltTabAction.Next or AltTabAction.Previous:
+                bool backwards = action == AltTabAction.Previous;
+                if (_altTab != null)
+                {
+                    _altTab.Step(backwards ? -1 : 1);
+                }
+                else if (BarUnderMouse() is TaskbarWindow bar)
+                {
+                    _altTab = bar.CreateAltTabSwitcher(backwards);
+                    _altTab.ItemInvoked += (_, _) => EndAltTab(activate: true);
+                    _altTab.Cancelled += (_, _) => EndAltTab(activate: false);
+                }
+
+                break;
+            case AltTabAction.Commit:
+                EndAltTab(activate: true);
+                break;
+            case AltTabAction.Cancel:
+                EndAltTab(activate: false);
+                break;
+        }
+    }
+
+    private void EndAltTab(bool activate)
+    {
+        _keyboard?.EndAltTab();
+        if (_altTab is not AltTabSwitcher switcher)
+        {
+            return;
+        }
+
+        _altTab = null;
+        switcher.Close();
+        if (activate && switcher.SelectedWindow is { } window)
+        {
+            KeyboardHook.AllowActivatingWindows();
+            window.BringToFront();
+        }
     }
 
     private TaskbarWindow? BarUnderMouse()
@@ -281,6 +332,7 @@ public sealed class BarManager : IDisposable
 
     private void CloseBars()
     {
+        EndAltTab(activate: false);
         foreach (TaskbarWindow bar in _bars)
         {
             bar.AllowClose = true;
@@ -345,7 +397,7 @@ public sealed class BarManager : IDisposable
     public void Dispose()
     {
         _appearanceDebounce.Stop();
-        _winKey?.Dispose();
+        _keyboard?.Dispose();
         _translucentTbWatcher?.Dispose();
         _trayPromotionTimer.Stop();
         _displayChangeDebounce.Stop();

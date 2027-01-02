@@ -313,12 +313,7 @@ public partial class ThumbnailFlyout : Window
         foreach (ApplicationWindow window in _group.Windows)
         {
             var item = new ThumbnailItem(window, _group.Icon);
-            if (NativeMethods.DwmRegisterThumbnail(Handle, window.Handle, out IntPtr thumbnail) == 0)
-            {
-                item.Thumbnail = thumbnail;
-                item.SourceSize = QuerySourceSize(thumbnail);
-            }
-
+            item.Register(Handle);
             _items.Add(item);
         }
 
@@ -333,21 +328,10 @@ public partial class ThumbnailFlyout : Window
     {
         foreach (ThumbnailItem item in _items)
         {
-            if (item.Thumbnail != IntPtr.Zero)
-            {
-                NativeMethods.DwmUnregisterThumbnail(item.Thumbnail);
-                item.Thumbnail = IntPtr.Zero;
-            }
+            item.Unregister();
         }
 
         _items.Clear();
-    }
-
-    private static Size QuerySourceSize(IntPtr thumbnail)
-    {
-        return NativeMethods.DwmQueryThumbnailSourceSize(thumbnail, out NativeMethods.PSIZE size) == 0
-            ? new Size(size.x, size.y)
-            : Size.Empty;
     }
 
     /// <summary>
@@ -417,47 +401,10 @@ public partial class ThumbnailFlyout : Window
     /// <summary>Points each DWM preview at its slot in the card.</summary>
     private void UpdateThumbnails()
     {
-        double scale = DpiScale;
-
         foreach (ThumbnailItem item in _items)
         {
-            if (item.Thumbnail == IntPtr.Zero)
-            {
-                continue;
-            }
-
-            var props = new NativeMethods.DWM_THUMBNAIL_PROPERTIES
-            {
-                dwFlags = NativeMethods.DWM_TNP_VISIBLE | NativeMethods.DWM_TNP_RECTDESTINATION |
-                          NativeMethods.DWM_TNP_OPACITY | NativeMethods.DWM_TNP_SOURCECLIENTAREAONLY,
-                opacity = (byte)Math.Round(_opacity * 255),
-                fSourceClientAreaOnly = false
-            };
-
-            if (item.HasPreview && FindSlot(item) is FrameworkElement slot && slot.IsVisible)
-            {
-                Point topLeft = slot.TransformToAncestor(this).Transform(new Point(0, 0));
-                props.fVisible = true;
-                props.rcDestination = new NativeMethods.Rect(
-                    (int)Math.Round(topLeft.X * scale),
-                    (int)Math.Round(topLeft.Y * scale),
-                    (int)Math.Round((topLeft.X + slot.ActualWidth) * scale),
-                    (int)Math.Round((topLeft.Y + slot.ActualHeight) * scale));
-            }
-
-            NativeMethods.DwmUpdateThumbnailProperties(item.Thumbnail, ref props);
+            item.Place(Items, this, _opacity);
         }
-    }
-
-    private FrameworkElement? FindSlot(ThumbnailItem item)
-    {
-        if (Items.ItemContainerGenerator.ContainerFromItem(item) is not ContentPresenter presenter)
-        {
-            return null;
-        }
-
-        presenter.ApplyTemplate();
-        return presenter.ContentTemplate?.FindName("ThumbnailSlot", presenter) as FrameworkElement;
     }
 
     private void Refresh()
@@ -471,7 +418,7 @@ public partial class ThumbnailFlyout : Window
                 continue;
             }
 
-            Size size = QuerySourceSize(item.Thumbnail);
+            Size size = ThumbnailItem.QuerySourceSize(item.Thumbnail);
             if (!size.IsEmpty && (Math.Abs(size.Width - item.SourceSize.Width) > 2 || Math.Abs(size.Height - item.SourceSize.Height) > 2))
             {
                 item.SourceSize = size;
@@ -611,7 +558,7 @@ public partial class ThumbnailFlyout : Window
     }
 }
 
-/// <summary>One window's card in the <see cref="ThumbnailFlyout"/>.</summary>
+/// <summary>One window's card in the <see cref="ThumbnailFlyout"/> or the <see cref="AltTabSwitcher"/>.</summary>
 public sealed class ThumbnailItem : INotifyPropertyChanged
 {
     private readonly ImageSource? _appIcon;
@@ -619,6 +566,7 @@ public sealed class ThumbnailItem : INotifyPropertyChanged
     private double _thumbnailHeight;
     private double _cardWidth;
     private bool _hasPreview;
+    private bool _isSelected;
 
     public ThumbnailItem(ApplicationWindow window, ImageSource? appIcon)
     {
@@ -633,7 +581,7 @@ public sealed class ThumbnailItem : INotifyPropertyChanged
     public ImageSource? Icon => Window.Icon ?? _appIcon;
 
     /// <summary>DWM thumbnail handle, or zero when the preview couldn't be registered.</summary>
-    public IntPtr Thumbnail { get; set; }
+    public IntPtr Thumbnail { get; private set; }
 
     /// <summary>Size of the window's preview in pixels.</summary>
     public Size SourceSize { get; set; } = Size.Empty;
@@ -646,6 +594,77 @@ public sealed class ThumbnailItem : INotifyPropertyChanged
 
     /// <summary>False when DWM has nothing to show (the card shows the app icon instead).</summary>
     public bool HasPreview { get => _hasPreview; private set => Set(ref _hasPreview, value); }
+
+    /// <summary>The window Alt+Tab would switch to.</summary>
+    public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
+
+    /// <summary>Starts drawing the window's live preview on <paramref name="host"/>.</summary>
+    public void Register(IntPtr host)
+    {
+        if (NativeMethods.DwmRegisterThumbnail(host, Window.Handle, out IntPtr thumbnail) == 0)
+        {
+            Thumbnail = thumbnail;
+            SourceSize = QuerySourceSize(thumbnail);
+        }
+    }
+
+    public void Unregister()
+    {
+        if (Thumbnail != IntPtr.Zero)
+        {
+            NativeMethods.DwmUnregisterThumbnail(Thumbnail);
+            Thumbnail = IntPtr.Zero;
+        }
+    }
+
+    public static Size QuerySourceSize(IntPtr thumbnail)
+    {
+        return NativeMethods.DwmQueryThumbnailSourceSize(thumbnail, out NativeMethods.PSIZE size) == 0
+            ? new Size(size.x, size.y)
+            : Size.Empty;
+    }
+
+    /// <summary>Points the live preview at the "ThumbnailSlot" of this item's card in <paramref name="list"/>.</summary>
+    public void Place(ItemsControl list, Window window, double opacity)
+    {
+        if (Thumbnail == IntPtr.Zero)
+        {
+            return;
+        }
+
+        double scale = VisualTreeHelper.GetDpi(window).DpiScaleX;
+        var props = new NativeMethods.DWM_THUMBNAIL_PROPERTIES
+        {
+            dwFlags = NativeMethods.DWM_TNP_VISIBLE | NativeMethods.DWM_TNP_RECTDESTINATION |
+                      NativeMethods.DWM_TNP_OPACITY | NativeMethods.DWM_TNP_SOURCECLIENTAREAONLY,
+            opacity = (byte)Math.Round(opacity * 255),
+            fSourceClientAreaOnly = false
+        };
+
+        if (HasPreview && FindSlot(list) is FrameworkElement slot && slot.IsVisible)
+        {
+            Point topLeft = slot.TransformToAncestor(window).Transform(new Point(0, 0));
+            props.fVisible = true;
+            props.rcDestination = new NativeMethods.Rect(
+                (int)Math.Round(topLeft.X * scale),
+                (int)Math.Round(topLeft.Y * scale),
+                (int)Math.Round((topLeft.X + slot.ActualWidth) * scale),
+                (int)Math.Round((topLeft.Y + slot.ActualHeight) * scale));
+        }
+
+        NativeMethods.DwmUpdateThumbnailProperties(Thumbnail, ref props);
+    }
+
+    private FrameworkElement? FindSlot(ItemsControl list)
+    {
+        if (list.ItemContainerGenerator.ContainerFromItem(this) is not ContentPresenter presenter)
+        {
+            return null;
+        }
+
+        presenter.ApplyTemplate();
+        return presenter.ContentTemplate?.FindName("ThumbnailSlot", presenter) as FrameworkElement;
+    }
 
     /// <summary>Fits the preview in <paramref name="maxWidth"/> × <paramref name="maxHeight"/> DIPs, keeping its aspect ratio.</summary>
     public void Layout(double maxWidth, double maxHeight, double minCardWidth, double slotMargin, double scale)
